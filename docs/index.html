@@ -1,0 +1,2824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codex-local-audit: Forensic Audit of OpenAI Codex</title>
+<meta name="description" content="Independent cross-platform forensic audit of OpenAI Codex Desktop by Denis Vaulin and Oleksii Mai. Interactive 516-token cutoff analysis, live 1 MiB git diff capture, and MIT offline auditor.">
+<meta property="og:title" content="codex-local-audit: Inside OpenAI Codex">
+<meta property="og:description" content="516-token reasoning cutoffs, live 1 MiB git diffs while opted out, Windows UserAssist scraping, and 98.6% unzeroed SQLite freelists.">
+<meta property="og:type" content="article">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050608;
+    --ink: #F5F7FA;
+    --ink-2: #98A1B2;
+    --ink-3: #5E6778;
+    --line: rgba(255, 255, 255, 0.085);
+    --line-strong: rgba(255, 255, 255, 0.22);
+    --accent: #FF4D58;
+    --accent-dim: rgba(255, 77, 88, 0.16);
+    --cool: #88B4FF;
+    --sans: 'Geologica', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', 'SF Mono', Consolas, monospace;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-swift: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html {
+    background: var(--bg);
+    color-scheme: dark;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.56;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  /* Continuous physically-based WebGL2 satin obsidian stage */
+  #gl-stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+    display: block;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Minimal Apple translucent top bar — zero dots, zero pills */
+  .nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 80;
+    background: rgba(5, 6, 8, 0.42);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    transition: background-color 260ms var(--ease-out);
+  }
+  .nav.scrolled {
+    background: rgba(5, 6, 8, 0.78);
+  }
+  .nav-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 15px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .nav-brand {
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
+  .nav-links a {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-3);
+    text-decoration: none;
+    transition: color 180ms var(--ease-out), transform 120ms var(--ease-out);
+  }
+  .nav-links a:active { transform: scale(0.96); }
+  .nav-links a.active { color: var(--ink); font-weight: 500; }
+  .nav-links a.nav-gh {
+    color: var(--ink);
+    font-weight: 500;
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 1px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-links a:hover { color: var(--ink); }
+    .nav-links a.nav-gh:hover { border-bottom-color: var(--ink); }
+  }
+  .nav-rail {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .nav-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--ink);
+    transform-origin: left center;
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* Subtle right-edge chapter scrubber dots (desktop only) */
+  .scene-dots {
+    position: fixed;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .scene-dot {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    cursor: pointer;
+    transition: transform 240ms var(--ease-out), background-color 240ms var(--ease-out);
+  }
+  .scene-dot[aria-current="true"] {
+    background: var(--ink);
+    transform: scale(1.65);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .scene-dot:hover { background: rgba(255, 255, 255, 0.65); }
+  }
+
+  .wrap {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 32px;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: #E7ECF5;
+    background: rgba(255, 255, 255, 0.055);
+    padding: 1px 6px;
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+  }
+  h1 code, h2 code {
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  /* =========================================================================
+     STICKY SCROLL-DRIVEN SLIDE ENGINE (Apple Depth & Zoom Choreography)
+     ========================================================================= */
+  .scene-track {
+    position: relative;
+  }
+  .scene-pin {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 100%;
+    padding-top: 52px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+  .scene-stage {
+    width: 100%;
+    will-change: transform, opacity, filter;
+    transform-origin: center center;
+  }
+
+  /* =========================================================================
+     SCENE A: HERO — Full-bleed Geologica Opening & Zoom-Through Dive
+     ========================================================================= */
+  .track-hero { height: 100vh; }
+
+  .hero-kicker {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-size: clamp(2.1rem, 4.15vw, 3.85rem);
+    line-height: 1.05;
+    font-weight: 700;
+    letter-spacing: -0.036em;
+    margin: 0 0 28px;
+    max-width: 1120px;
+    color: var(--ink);
+  }
+  .h1-line {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.05em;
+  }
+  .h1-line > span {
+    display: inline-block;
+    animation: lineReveal 760ms var(--ease-swift) both;
+  }
+  .h1-line:nth-child(2) > span { animation-delay: 90ms; }
+  .h1-line:nth-child(3) > span { animation-delay: 175ms; }
+  @keyframes lineReveal {
+    from { transform: translate3d(0, 110%, 0); opacity: 0; }
+    to { transform: translate3d(0, 0, 0); opacity: 1; }
+  }
+  .h1-muted {
+    color: var(--ink-2);
+    font-weight: 400;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr);
+    gap: 56px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+    align-items: start;
+  }
+
+  .hero-story {
+    font-size: 16.5px;
+    line-height: 1.62;
+    color: var(--ink-2);
+    max-width: 54ch;
+    margin: 0;
+  }
+  .hero-story strong { color: var(--ink); font-weight: 600; }
+
+  .authors-block {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .micro-label {
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 6px;
+  }
+  .author-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .author-line:first-of-type { border-top: 1px solid var(--line); }
+  .author-name {
+    font-size: 15.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .author-handle {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-3);
+    margin-left: 7px;
+  }
+  .author-links {
+    display: inline-flex;
+    gap: 16px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .author-links a {
+    color: var(--ink-2);
+    text-decoration: none;
+    position: relative;
+    padding-bottom: 2px;
+    transition: color 160ms var(--ease-out), transform 120ms var(--ease-out);
+  }
+  .author-links a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--ink);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 200ms var(--ease-out);
+  }
+  .author-links a:active { transform: scale(0.96); }
+  @media (hover: hover) and (pointer: fine) {
+    .author-links a:hover { color: var(--ink); }
+    .author-links a:hover::after { transform: scaleX(1); }
+  }
+
+  .hero-cta {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #050608;
+    background: var(--ink);
+    text-decoration: none;
+    padding: 11px 22px;
+    border-radius: 999px;
+    border: none;
+    cursor: pointer;
+    transition: transform 140ms var(--ease-out), background-color 180ms var(--ease-out);
+  }
+  .btn-primary:active { transform: scale(0.96); }
+  .btn-text {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    text-decoration: none;
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 2px;
+    transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover { background: #FFFFFF; }
+    .btn-text:hover { color: var(--ink); border-bottom-color: var(--ink); }
+  }
+
+  /* Clean hairline KPI strip anchored at bottom of Hero */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 28px;
+    margin-top: 32px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+  .kpi-item {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+  }
+  .kpi-item:active { transform: scale(0.97); }
+  .kpi-val {
+    font-size: clamp(1.65rem, 2.7vw, 2.35rem);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .kpi-val.hot { color: var(--accent); }
+  .kpi-sub {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .kpi-item:hover .kpi-sub { color: var(--ink-2); }
+  }
+
+  /* =========================================================================
+     SCENE B: 516-TOKEN SPECTRUM — HiDPI Canvas 2D Precision Instrument
+     ========================================================================= */
+  .track-cliff { height: 155vh; }
+
+  .scene-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .scene-head h2 {
+    font-size: clamp(1.9rem, 3.5vw, 3.05rem);
+    line-height: 1.06;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    margin: 0 0 10px;
+    max-width: 26ch;
+  }
+  .scene-sub {
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    max-width: 58ch;
+    margin: 0;
+  }
+  .scene-sub strong { color: var(--ink); font-weight: 600; }
+
+  /* Emil seamless sliding segmented control */
+  .seg-track {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px;
+    user-select: none;
+  }
+  .seg-btn {
+    position: relative;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    z-index: 1;
+    white-space: nowrap;
+    transition: color 200ms var(--ease-out), transform 120ms var(--ease-out);
+  }
+  .seg-btn:active { transform: scale(0.96); }
+  .seg-btn[aria-selected="true"] { color: #050608; font-weight: 600; }
+  .seg-ind {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: 999px;
+    background: var(--ink);
+    z-index: 0;
+    pointer-events: none;
+    will-change: transform, width;
+    transition: transform 300ms var(--ease-swift), width 300ms var(--ease-swift);
+  }
+
+  /* Live single-line optical readout bar above chart */
+  .scope-readout {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 16px 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .ro-group {
+    display: flex;
+    align-items: baseline;
+    gap: 32px;
+    flex-wrap: wrap;
+  }
+  .ro-pair {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .ro-k {
+    font-size: 11.5px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+  }
+  .ro-v {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .ro-v.hot { color: var(--accent); }
+  .ro-note {
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .scope-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(270px, 40vh, 390px);
+    cursor: ew-resize;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  #scopeCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .scope-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .scope-foot strong { color: var(--ink); font-weight: 600; }
+
+  /* =========================================================================
+     SCENE C: LIVE 1 MiB GIT DIFF — Scroll-Scrubbed Causal Crossfade
+     ========================================================================= */
+  .track-diff { height: 210vh; }
+
+  .diff-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    gap: 56px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+    align-items: start;
+  }
+  .diff-nav {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .diff-rail {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2px;
+    height: 44px;
+    background: var(--accent);
+    will-change: transform, height;
+    transition: transform 320ms var(--ease-swift), height 320ms var(--ease-swift);
+  }
+  .diff-tab {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    padding: 18px 0 18px 20px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink-3);
+    transition: color 200ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .diff-tab:first-of-type { border-top: 1px solid var(--line); }
+  .diff-tab:active { transform: scale(0.985); }
+  .diff-tab[aria-selected="true"] { color: var(--ink); }
+  .diff-tab-title {
+    display: block;
+    font-family: var(--sans);
+    font-size: 16.5px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+  }
+  .diff-tab-sub {
+    display: block;
+    font-family: var(--sans);
+    font-size: 13.5px;
+    line-height: 1.48;
+    color: var(--ink-3);
+  }
+  .diff-tab[aria-selected="true"] .diff-tab-sub { color: var(--ink-2); }
+
+  .code-panel {
+    min-width: 0;
+  }
+  .code-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-bottom: 22px;
+  }
+  .code-head strong { color: var(--ink-2); font-weight: 500; }
+  .code-body {
+    transition: opacity 200ms var(--ease-out), filter 200ms var(--ease-out), transform 260ms var(--ease-swift);
+  }
+  .code-body.swapping {
+    opacity: 0.25;
+    filter: blur(3px);
+    transform: translateY(6px);
+  }
+  .code-body pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: #E2E7F1;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .t-kw { color: #FF7B87; }
+  .t-str { color: #8AC4FF; }
+  .t-cmt { color: #636E82; }
+  .t-hi { color: #FFB273; font-weight: 600; }
+
+  /* =========================================================================
+     SCENE D: INTERNALS — Scroll-Driven Horizontal Kinetic Panorama (New Pattern!)
+     ========================================================================= */
+  .track-internals { height: 270vh; }
+
+  .pano-viewport {
+    width: 100%;
+    overflow: hidden;
+    padding: 36px 0 28px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 88%, rgba(0,0,0,0) 100%);
+    mask-image: linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 88%, rgba(0,0,0,0) 100%);
+  }
+  .pano-rail {
+    display: flex;
+    gap: 0;
+    will-change: transform;
+  }
+  .pano-slide {
+    flex: 0 0 64vw;
+    max-width: 680px;
+    padding-right: 64px;
+    margin-right: 64px;
+    border-right: 1px solid var(--line);
+    will-change: transform;
+  }
+  .pano-slide:last-child {
+    border-right: none;
+    margin-right: 0;
+    padding-right: 0;
+  }
+  .pano-stat {
+    font-size: clamp(2.5rem, 5vw, 4.4rem);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+    color: var(--ink);
+    margin-bottom: 18px;
+    will-change: transform;
+  }
+  .pano-stat.hot { color: var(--accent); }
+  .pano-title {
+    font-size: clamp(1.2rem, 2vw, 1.55rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    margin: 0 0 12px;
+  }
+  .pano-text {
+    font-size: 15px;
+    line-height: 1.62;
+    color: var(--ink-2);
+    max-width: 48ch;
+    margin: 0 0 18px;
+  }
+  .pano-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .pano-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-top: 18px;
+  }
+  .pano-jumps {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .pano-jump {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 4px 0;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-bottom: 1.5px solid transparent;
+    transition: color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+  }
+  .pano-jump[aria-current="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  .pano-bar {
+    width: 140px;
+    height: 2px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .pano-bar-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--ink);
+    transform-origin: left;
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* =========================================================================
+     FINAL BANDS: RULED OUT + VERIFY IN 5 SECONDS + EQUAL CO-AUTHORS
+     ========================================================================= */
+  .final-section {
+    padding: 96px 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 64px;
+  }
+  .final-section h2 {
+    font-size: clamp(1.85rem, 3.4vw, 2.85rem);
+    line-height: 1.06;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    margin: 0 0 12px;
+  }
+
+  .filter-bar {
+    display: flex;
+    gap: 22px;
+    flex-wrap: wrap;
+    padding: 22px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .filter-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 4px 0;
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-bottom: 1.5px solid transparent;
+    transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  }
+  .filter-btn[aria-pressed="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+
+  .nf-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) 128px minmax(0, 1.55fr);
+    gap: 24px;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    align-items: baseline;
+  }
+  .nf-claim { color: var(--ink); font-weight: 500; }
+  .nf-tag { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+  .nf-truth { color: var(--ink-2); }
+
+  .cmd-strip {
+    margin: 32px 0;
+    padding: 26px 0;
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line);
+  }
+  .cmd-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .cmd-copy {
+    appearance: none;
+    background: var(--ink);
+    color: #050608;
+    border: none;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 120ms var(--ease-out);
+  }
+  .cmd-copy:active { transform: scale(0.95); }
+  .cmd-copy-lbl {
+    display: inline-block;
+    transition: opacity 140ms var(--ease-out), filter 140ms var(--ease-out);
+  }
+  .cmd-copy.swapping .cmd-copy-lbl { opacity: 0.35; filter: blur(2px); }
+  .cmd-strip pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.72;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .guarantees {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+  .guarantees b {
+    display: block;
+    color: var(--ink);
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  /* Closing Full-Viewport Technical Contact Slide (cold, restrained, equal attribution) */
+  .contact-slide {
+    min-height: 100vh;
+    border-top: 1px solid var(--line-strong);
+    padding: 112px 0 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    scroll-margin-top: 0;
+  }
+  .contact-core {
+    margin: auto;
+    padding-top: 24px;
+    padding-bottom: 48px;
+  }
+  .contact-slide h2 {
+    font-size: clamp(2.1rem, 4vw, 3.5rem);
+    line-height: 1.04;
+    font-weight: 700;
+    letter-spacing: -0.038em;
+    margin: 0 0 18px;
+    max-width: 22ch;
+  }
+  .contact-lead {
+    font-size: 16px;
+    line-height: 1.62;
+    color: var(--ink-2);
+    max-width: 58ch;
+    margin: 0 0 44px;
+  }
+  .contact-lead a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 1px;
+    transition: border-color 160ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .contact-lead a:hover { border-bottom-color: var(--ink); }
+  }
+  .contact-roster {
+    max-width: 720px;
+  }
+  .contact-roster .author-line {
+    padding: 16px 0;
+  }
+  .contact-roster .author-name {
+    font-size: 17px;
+  }
+  .contact-roster .author-links {
+    gap: 22px;
+    font-size: 14px;
+  }
+  .footer-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  /* Reveal Choreography — zero black-flash risk, subtle tactile lift */
+  .reveal {
+    opacity: 0.18;
+    transform: translateY(14px) scale(0.99);
+    transition: opacity 420ms var(--ease-out), transform 480ms var(--ease-swift);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  /* Reduced motion & transparency */
+  @media (prefers-reduced-motion: reduce) {
+    .scene-track { height: auto !important; }
+    .scene-pin { position: static; height: auto; padding: 88px 0; }
+    .scene-stage { transform: none !important; opacity: 1 !important; filter: none !important; }
+    .h1-line > span { animation: none; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .pano-rail { transform: none !important; flex-wrap: wrap; gap: 36px; }
+    .pano-slide { flex: 1 1 320px; border-right: none; margin-right: 0; padding-right: 0; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .nav { background: #050608 !important; backdrop-filter: none !important; }
+  }
+
+  /* Responsive: smooth native flow on tablets and phones */
+  @media (max-width: 920px) {
+    .scene-dots { display: none; }
+    .scene-track { height: auto !important; }
+    .scene-pin { position: static; height: auto; padding: 92px 0 56px; overflow: visible; }
+    .track-hero .scene-pin { padding-top: 108px; }
+    .scene-stage { transform: none !important; opacity: 1 !important; filter: none !important; }
+    .hero-grid, .diff-layout, .footer-grid { grid-template-columns: 1fr; gap: 28px; }
+    .kpi-row, .guarantees { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nf-row { grid-template-columns: 1fr; gap: 6px; }
+    .nav-links a:not(.nav-gh) { display: none; }
+    .pano-viewport { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .pano-rail { transform: none !important; }
+    .pano-slide { flex: 0 0 82vw; padding-right: 28px; margin-right: 28px; }
+  }
+  @media (max-width: 560px) {
+    .wrap, .nav-inner { padding-left: 18px; padding-right: 18px; }
+    .kpi-row, .guarantees { grid-template-columns: 1fr; gap: 18px; }
+    .scope-stage { height: 260px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl-stage" aria-hidden="true"></canvas>
+
+<div class="app">
+  <nav class="nav" id="topbar">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top">codex-local-audit</a>
+      <div class="nav-links">
+        <a href="#cliff">516 Wall</a>
+        <a href="#gitdiff">1 MiB Diff</a>
+        <a href="#internals">Internals</a>
+        <a href="#ruled-out">Ruled Out</a>
+        <a href="#reproduce">Verify</a>
+        <a href="#contact">Contact</a>
+        <a class="nav-gh" href="https://github.com/NeHumorist/codex-local-audit" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+    <div class="nav-rail"><div class="nav-fill" id="navFill"></div></div>
+  </nav>
+
+  <aside class="scene-dots" aria-label="Section progress">
+    <button class="scene-dot" data-jump="#top" aria-label="Overview" aria-current="true" type="button"></button>
+    <button class="scene-dot" data-jump="#cliff" aria-label="516 Token Wall" aria-current="false" type="button"></button>
+    <button class="scene-dot" data-jump="#gitdiff" aria-label="1 MiB Git Diff" aria-current="false" type="button"></button>
+    <button class="scene-dot" data-jump="#internals" aria-label="Binary and Storage Internals" aria-current="false" type="button"></button>
+    <button class="scene-dot" data-jump="#reproduce" aria-label="Verify Offline" aria-current="false" type="button"></button>
+    <button class="scene-dot" data-jump="#contact" aria-label="Contact" aria-current="false" type="button"></button>
+  </aside>
+
+  <!-- =======================================================================
+       SCENE A: OPENING STAGE — Story, Repo & Equal Co-Authors (Zoom-Through)
+       ======================================================================= -->
+  <section id="top" class="scene-track track-hero">
+    <div class="scene-pin">
+      <div class="scene-stage" id="heroStage">
+        <div class="wrap">
+          <div class="hero-kicker">Cross-Platform Forensic Audit &middot; November 2026</div>
+          <h1>
+            <span class="h1-line"><span>We tore open OpenAI Codex.</span></span>
+            <span class="h1-line"><span class="h1-muted">516-token cutoffs, 1 MiB git diffs,</span></span>
+            <span class="h1-line"><span class="h1-muted">and unzeroed local databases.</span></span>
+          </h1>
+
+          <div class="hero-grid">
+            <p class="hero-story">
+              In October 2026, Codex Desktop in <code>ultra</code> mode started burning quota faster while dropping reasoning and hiding summaries. Instead of speculating, we unpacked local <code>~/.codex/</code> logs, SQLite files, two official EU GDPR exports, and signed Windows and macOS client binaries alongside public Rust source. <strong>codex-local-audit</strong> is our zero-dependency MIT offline tool so anyone can verify their own machine in 5 seconds.
+            </p>
+
+            <div class="authors-block">
+              <div>
+                <div class="micro-label">Co-Authors &amp; Researchers</div>
+                <div class="author-line">
+                  <div class="author-name">Denis Vaulin <span class="author-handle">@NeHumorist</span></div>
+                  <div class="author-links">
+                    <a href="https://github.com/NeHumorist" target="_blank" rel="noopener">GitHub</a>
+                    <a href="https://www.linkedin.com/in/nothumorist" target="_blank" rel="noopener">LinkedIn</a>
+                  </div>
+                </div>
+                <div class="author-line">
+                  <div class="author-name">Oleksii Mai <span class="author-handle">@alekseimai</span></div>
+                  <div class="author-links">
+                    <a href="https://github.com/alekseimai" target="_blank" rel="noopener">GitHub</a>
+                    <a href="https://www.linkedin.com/in/alekseimai" target="_blank" rel="noopener">LinkedIn</a>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hero-cta">
+                <a class="btn-primary" href="#reproduce">Verify Your Machine</a>
+                <a class="btn-text" href="https://github.com/NeHumorist/codex-local-audit" target="_blank" rel="noopener">Inspect MIT Source</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-row">
+            <a class="kpi-item" href="#cliff">
+              <div class="kpi-val hot" data-count="9021" data-suffix=" vs 0">9,021 vs 0</div>
+              <div class="kpi-sub">Exact 516 vs 517 token calls on 246.8k third-party Pro logs</div>
+            </a>
+            <a class="kpi-item" href="#gitdiff">
+              <div class="kpi-val hot">1 MiB Diff</div>
+              <div class="kpi-sub">Raw unified git diff cap firing live with training opted out</div>
+            </a>
+            <a class="kpi-item" href="#internals">
+              <div class="kpi-val">98.6%</div>
+              <div class="kpi-sub">Unzeroed SQLite freelist at 0 live rows, 0 secure_delete calls</div>
+            </a>
+            <a class="kpi-item" href="#internals">
+              <div class="kpi-val">0 of 1,500</div>
+              <div class="kpi-sub">Codex sessions exported across two official EU GDPR archives</div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       SCENE B: 516-TOKEN WALL — HiDPI Canvas 2D Spring Instrument
+       ======================================================================= -->
+  <section id="cliff" class="scene-track track-cliff">
+    <div class="scene-pin">
+      <div class="scene-stage" id="cliffStage">
+        <div class="wrap">
+          <div class="scene-head">
+            <div>
+              <h2>The 516-Token Cutoff Wall</h2>
+              <p class="scene-sub">
+                Not a rate limit: <strong>71.2%</strong> of exact 516 cutoffs happened below 80% quota, with ciphertext correlation <strong>r = 0.99538</strong> and harmonics at <code>518k &minus; 2</code> (1034, 1552, 2070).
+              </p>
+            </div>
+
+            <div class="seg-track" id="dsTabs" role="tablist" aria-label="Dataset switch">
+              <div class="seg-ind" id="dsInd" aria-hidden="true"></div>
+              <button class="seg-btn" role="tab" aria-selected="true" data-ds="win" type="button">Windows Plus (34.5k)</button>
+              <button class="seg-btn" role="tab" aria-selected="false" data-ds="pro" type="button">3rd-Party Pro (246.8k)</button>
+            </div>
+          </div>
+
+          <div class="scope-readout" aria-live="polite">
+            <div class="ro-group">
+              <div class="ro-pair"><span class="ro-k">Bucket</span><span class="ro-v hot" id="roToken">516 tokens</span></div>
+              <div class="ro-pair"><span class="ro-k">Calls</span><span class="ro-v" id="roCalls">1,498</span></div>
+            </div>
+            <div class="ro-note" id="roNote">8,036 B median ciphertext &middot; 1 block hard wall</div>
+          </div>
+
+          <div class="scope-stage" id="scopeWrap">
+            <canvas id="scopeCanvas" aria-label="Interactive 516 token cutoff spectrum"></canvas>
+          </div>
+
+          <div class="scope-foot">
+            <span id="cliffBeat">Drag or flick across bars &middot; switch datasets mid-motion</span>
+            <span>Quota inflation: <strong>+18.9%</strong> (5h) &middot; <strong>+36.0%</strong> (7d) &middot; <code>#30364</code> closed in <strong>80s</strong> with 0 replies</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       SCENE C: LIVE 1 MiB GIT DIFF — Scroll-Scrubbed Causal Crossfade
+       ======================================================================= -->
+  <section id="gitdiff" class="scene-track track-diff">
+    <div class="scene-pin">
+      <div class="scene-stage" id="diffStage">
+        <div class="wrap">
+          <div class="scene-head" style="margin-bottom:28px;">
+            <div>
+              <h2>1 MiB Raw git diff While Opted Out</h2>
+              <p class="scene-sub">
+                <code>codex_turn_diff_event</code> in signed <code>app.asar</code> collects up to <strong>1,048,576 bytes</strong> of raw diffs on turn completion, interruption, or error. Scroll or select each artifact below.
+              </p>
+            </div>
+          </div>
+
+          <div class="diff-layout">
+            <div class="diff-nav" id="diffNav" role="tablist" aria-label="Causal proof artifacts">
+              <div class="diff-rail" id="diffRail" aria-hidden="true"></div>
+              <button class="diff-tab" role="tab" aria-selected="true" data-stage="optout" type="button">
+                <span class="diff-tab-title">Server Account State</span>
+                <span class="diff-tab-sub">Official EU Export confirms training, video, and voice opt-outs all false.</span>
+              </button>
+              <button class="diff-tab" role="tab" aria-selected="false" data-stage="asar" type="button">
+                <span class="diff-tab-title">Signed Client Bundle</span>
+                <span class="diff-tab-sub"><code>td(e)</code> checks only <code>is_zdr === false</code>, never <code>analytics.enabled</code>.</span>
+              </button>
+              <button class="diff-tab" role="tab" aria-selected="false" data-stage="livelog" type="button">
+                <span class="diff-tab-title">Live Runtime Capture</span>
+                <span class="diff-tab-sub">Two post-gate captures logged on 2026-11-05 on the exact same EU account.</span>
+              </button>
+            </div>
+
+            <div class="code-panel">
+              <div class="code-head">
+                <strong id="stageFile">Official OpenAI Export &middot; user_settings.json</strong>
+                <span id="stageOffset">Server-verified EU account</span>
+              </div>
+              <div class="code-body" id="stageBody"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       SCENE D: INTERNALS — Scroll-Driven Horizontal Kinetic Panorama
+       ======================================================================= -->
+  <section id="internals" class="scene-track track-internals">
+    <div class="scene-pin">
+      <div class="scene-stage" id="internalsStage">
+        <div class="wrap">
+          <div class="scene-head" style="margin-bottom:24px;">
+            <div>
+              <h2>Binary, Registry &amp; Storage Forensics</h2>
+              <p class="scene-sub">
+                Cross-verified across signed Windows (<code>26.1111.2228.0</code>) and macOS (<code>26.1111.71704</code>) packages, live disk artifacts, and public <code>openai/codex</code> source (<code>HEAD 4360c5f8</code>).
+              </p>
+            </div>
+          </div>
+
+          <div class="pano-viewport" id="panoViewport">
+            <div class="pano-rail" id="panoRail">
+              <article class="pano-slide">
+                <div class="pano-stat hot">tK(e) &rarr; {}</div>
+                <h3 class="pano-title">Plaintext BIOS Serial &amp; Local Log Redaction</h3>
+                <p class="pano-text">On Windows, <code>eOT</code> calls native <code>readSystemSerialNumber()</code> and sends unhashed <code>systemSerialNumber</code> behind Statsig gate <code>1259783540</code>, while local sanitizer <code>tK(e)</code> strips the payload to <code>{}</code> before writing the debug log.</p>
+                <div class="pano-meta">Win 0xa9a2aa &middot; 0x1fea9627 &middot; macOS 0x1fe9aa7b (gate inactive on test host)</div>
+              </article>
+
+              <article class="pano-slide">
+                <div class="pano-stat hot">82 apps</div>
+                <h3 class="pano-title">UserAssist ROT13 Scraper &amp; Competitor Scans</h3>
+                <p class="pano-text">Embedded PowerShell decodes Windows Explorer launch history into <code>user-assist.json</code> (82 non-OpenAI programs recorded on disk), alongside 102 live scans of <code>~/.claude</code> and <code>.cursor</code> and 2,267 devicecheck calls.</p>
+                <div class="pano-meta">app.asar Win 0xd0c1d7 &middot; macOS 0xc9c4bf &middot; Live execution confirmed</div>
+              </article>
+
+              <article class="pano-slide">
+                <div class="pano-stat">98.6%</div>
+                <h3 class="pano-title">Zero PRAGMA secure_delete &amp; Broken Deletion</h3>
+                <p class="pano-text">Zero calls to <code>PRAGMA secure_delete</code> across 10,502 files. <code>queue_1.sqlite</code> retains 98.6% unzeroed freelist at 0 live rows (59 carved prompts in WAL); <code>delete_thread</code> skips <code>thread_history_1.sqlite</code>; raw Opus audio sits unencrypted for 54 to 78 days.</p>
+                <div class="pano-meta">threads.rs:1257-1317 &middot; queue_1.sqlite &middot; logs_2.sqlite &middot; dictation-history</div>
+              </article>
+
+              <article class="pano-slide">
+                <div class="pano-stat">66 ports</div>
+                <h3 class="pano-title">Plaintext Auth &amp; Broad OS Privileges</h3>
+                <p class="pano-text"><code>credential_masking</code> is hardcoded false and secret auth storage skips Windows, leaving <code>auth.json</code> plaintext. Signed manifests declare 66 inbound Firewall rules and silent Office takeover on Windows, plus no App Sandbox, ATS off, 8 browser hosts, and a persistent root plugin on macOS.</p>
+                <div class="pano-meta">AppxManifest.xml &middot; Info.plist &middot; 0 UI analytics toggles &middot; preventAllNetworkTraffic: !1</div>
+              </article>
+
+              <article class="pano-slide">
+                <div class="pano-stat hot">0 of 1,500</div>
+                <h3 class="pano-title">GDPR Exports: Hidden Profiles &amp; Missing Codex</h3>
+                <p class="pano-text">Two independent EU exports omitted all 1,500 Codex sessions while reporting <code>omissions: []</code>, kept uploaded files at <code>ttl: -1</code> (394 of 394 on Windows), and revealed 3 undisclosed high-confidence behavioral profiling dossiers per user.</p>
+                <div class="pano-meta">user_settings.json &middot; library_files.json &middot; conversation_summaries.json</div>
+              </article>
+            </div>
+          </div>
+
+          <div class="pano-controls">
+            <div class="pano-jumps" id="panoJumps">
+              <button class="pano-jump" data-idx="0" aria-current="true" type="button">BIOS Serial</button>
+              <button class="pano-jump" data-idx="1" aria-current="false" type="button">UserAssist</button>
+              <button class="pano-jump" data-idx="2" aria-current="false" type="button">SQLite Freelist</button>
+              <button class="pano-jump" data-idx="3" aria-current="false" type="button">Privileges</button>
+              <button class="pano-jump" data-idx="4" aria-current="false" type="button">GDPR Exports</button>
+            </div>
+            <div class="pano-bar" aria-hidden="true"><div class="pano-bar-fill" id="panoBarFill"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       RULED OUT (10 VERIFIED NON-FINDINGS)
+       ======================================================================= -->
+  <section id="ruled-out" class="final-section reveal">
+    <div class="wrap">
+      <h2>Explicitly Ruled Out</h2>
+      <p class="scene-sub">Ten alarming symbols and viral claims we source-checked and deliberately excluded.</p>
+
+      <div class="filter-bar" id="nfFilters" role="group" aria-label="Filter non-findings">
+        <button class="filter-btn" aria-pressed="true" data-cat="all" type="button">All (10)</button>
+        <button class="filter-btn" aria-pressed="false" data-cat="benign" type="button">Benign &amp; Opt-In (5)</button>
+        <button class="filter-btn" aria-pressed="false" data-cat="patched" type="button">Patched &amp; Scoped (3)</button>
+        <button class="filter-btn" aria-pressed="false" data-cat="external" type="button">External (2)</button>
+      </div>
+
+      <div id="nfRows"></div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       VERIFY IN 5 SECONDS
+       ======================================================================= -->
+  <section id="reproduce" class="final-section reveal">
+    <div class="wrap">
+      <h2>Verify Your Machine in 5 Seconds</h2>
+      <p class="scene-sub">Zero-dependency Node.js and Python 3 scripts with identical JSON parity across all 11 audit sections.</p>
+
+      <div class="cmd-strip">
+        <div class="cmd-top">
+          <span>MIT License &middot; Windows, macOS &amp; Linux</span>
+          <button class="cmd-copy" id="copyBtn" type="button"><span class="cmd-copy-lbl" id="copyLbl">Copy Commands</span></button>
+        </div>
+        <pre id="cmdPre">git clone https://github.com/NeHumorist/codex-local-audit.git
+cd codex-local-audit
+
+# Node.js 22.15+ or 24+ (zero dependencies)
+node audit_codex.mjs
+
+# or Python 3.10+ (exact JSON parity)
+uv run --with zstandard python audit_codex.py</pre>
+      </div>
+
+      <div class="guarantees">
+        <div><b>100% Read-Only</b>Opens every SQLite database strictly in read-only mode.</div>
+        <div><b>Zero Network Calls</b>Runs strictly offline with zero HTTP or socket imports.</div>
+        <div><b>Zero Credential Reads</b><code>auth.json</code> is never opened or parsed (size check only).</div>
+        <div><b>Zero Content Leakage</b>Never prints prompts, code, app names, paths, or emails.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       CLOSING SLIDE: CORRESPONDENCE & VERIFICATION (Restrained, Technical)
+       ======================================================================= -->
+  <footer id="contact" class="contact-slide reveal">
+    <div class="wrap contact-core">
+      <div class="micro-label">Correspondence &amp; Verification</div>
+      <h2>Independent Research &amp; Contact</h2>
+      <p class="contact-lead">
+        All parsers, binary offsets, and reproduction scripts are open-source under the MIT license at <a href="https://github.com/NeHumorist/codex-local-audit" target="_blank" rel="noopener">github.com/NeHumorist/codex-local-audit</a>. For technical review, dataset verification, or disclosure coordination, reach either researcher directly.
+      </p>
+
+      <div class="contact-roster">
+        <div class="author-line">
+          <div class="author-name">Denis Vaulin <span class="author-handle">@NeHumorist</span></div>
+          <div class="author-links">
+            <a href="https://github.com/NeHumorist" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://www.linkedin.com/in/nothumorist" target="_blank" rel="noopener">LinkedIn</a>
+          </div>
+        </div>
+        <div class="author-line">
+          <div class="author-name">Oleksii Mai <span class="author-handle">@alekseimai</span></div>
+          <div class="author-links">
+            <a href="https://github.com/alekseimai" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://www.linkedin.com/in/alekseimai" target="_blank" rel="noopener">LinkedIn</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="footer-meta">
+        <span>Independent Forensic Audit &middot; OpenAI Codex</span>
+        <span>codex-local-audit &middot; MIT &middot; 2026</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isCompact = () => window.innerWidth <= 920 || reducedMotion;
+
+  /* =========================================================================
+     1. CRITICALLY-DAMPED SPRING (Apple WWDC Fluid Interfaces)
+     ========================================================================= */
+  class Spring {
+    constructor(v, damping = 1.0, response = 0.28) {
+      this.x = v;
+      this.v = 0;
+      this.target = v;
+      this.damping = damping;
+      this.response = response;
+    }
+    setTarget(t) { this.target = t; }
+    step(dt) {
+      if (reducedMotion) {
+        this.x = this.target;
+        this.v = 0;
+        return this.x;
+      }
+      const cdt = Math.min(Math.max(dt, 0), 0.1);
+      const w = (2 * Math.PI) / Math.max(0.06, this.response);
+      const z = Math.max(0.2, this.damping);
+      const dx = this.x - this.target;
+
+      if (z >= 0.999) {
+        // Exact analytical critically-damped solution (unconditionally stable for any dt!)
+        const e = Math.exp(-w * cdt);
+        const c2 = this.v + w * dx;
+        this.x = this.target + (dx + c2 * cdt) * e;
+        this.v = (this.v - c2 * w * cdt) * e;
+      } else {
+        // Exact analytical underdamped solution (unconditionally stable for any dt!)
+        const wd = w * Math.sqrt(1 - z * z);
+        const e = Math.exp(-z * w * cdt);
+        const B = (this.v + z * w * dx) / wd;
+        const cos = Math.cos(wd * cdt);
+        const sin = Math.sin(wd * cdt);
+        this.x = this.target + e * (dx * cos + B * sin);
+        this.v = e * ((B * wd - dx * z * w) * cos - (dx * wd + B * z * w) * sin);
+      }
+
+      if (Math.abs(this.x - this.target) < 0.002 && Math.abs(this.v) < 0.01) {
+        this.x = this.target;
+        this.v = 0;
+      }
+      return this.x;
+    }
+    settled() { return this.x === this.target && this.v === 0; }
+  }
+
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const smoothstep = (a, b, x) => {
+    const t = clamp01((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+
+  /* =========================================================================
+     DOM REFERENCES (all hoisted cleanly before any init)
+     ========================================================================= */
+  const canvas = document.getElementById("gl-stage");
+  const topbar = document.getElementById("topbar");
+  const navFill = document.getElementById("navFill");
+  const navLinks = Array.from(document.querySelectorAll(".nav-links a[href^='#']"));
+  const sceneDots = Array.from(document.querySelectorAll(".scene-dot"));
+
+  const trackHero = document.getElementById("top");
+  const heroStage = document.getElementById("heroStage");
+  const trackCliff = document.getElementById("cliff");
+  const cliffStage = document.getElementById("cliffStage");
+  const cliffBeat = document.getElementById("cliffBeat");
+  const trackDiff = document.getElementById("gitdiff");
+  const diffStage = document.getElementById("diffStage");
+  const trackInternals = document.getElementById("internals");
+  const internalsStage = document.getElementById("internalsStage");
+  const panoViewport = document.getElementById("panoViewport");
+  const panoRail = document.getElementById("panoRail");
+  const panoSlides = Array.from(panoRail.querySelectorAll(".pano-slide"));
+  const panoStats = Array.from(panoRail.querySelectorAll(".pano-stat"));
+  const panoJumps = Array.from(document.querySelectorAll(".pano-jump"));
+  const panoBarFill = document.getElementById("panoBarFill");
+
+  /* =========================================================================
+     2. MINIMALIST SATIN OBSIDIAN WEBGL2 COOK-TORRANCE GGX PBR STAGE
+     - Zero venetian-blind scratches, zero grid clutter, zero glare washout!
+     - Orthographic V = (0,0,1) + velocity tilt: 100% symmetric in corners
+     - Delicate calibrated radiance: luxury matte Space Black, AAA text contrast
+     - Smooth scroll-morphing optical contours coupled to current slide
+     ========================================================================= */
+  const VS = `#version 300 es
+  precision highp float;
+  const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  void main() { gl_Position = vec4(P[gl_VertexID], 0.0, 1.0); }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  out vec4 fragColor;
+
+  uniform vec2 uRes;
+  uniform float uDpr;
+  uniform float uScrollY;
+  uniform float uScrollVel;
+  uniform vec3 uLight;
+  uniform vec2 uLightVel;
+  uniform float uLightEnergy;
+  uniform float uCliffWeight;
+  uniform float uDiffWeight;
+  uniform float uPanoProgress;
+
+  const float PI = 3.14159265359;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  float ign(vec2 fc) {
+    return fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715))));
+  }
+
+  // Ultra-clean minimalist silk-satin obsidian surface elevation
+  float surfaceHeight(vec2 pCss, vec2 uv) {
+    vec2 w = vec2(pCss.x, pCss.y + uScrollY * 0.35);
+    // Gentle long-wavelength architectural curvature (no high-freq stripes!)
+    float macro = sin(w.x * 0.0022 + w.y * 0.0014) * 1.15
+                + cos(w.y * 0.0026 - w.x * 0.0011) * 0.85;
+    // Ultra-fine bead-blasted anodized micro-satin (isotropic, subtle)
+    float satin = (vnoise(w * 0.055) - 0.5) * 0.14;
+    // Subtle physical optical wave tied to 516 Wall scene
+    float cliffWave = exp(-pow((uv.x - 0.34) * 8.0, 2.0)) * 3.2 * uCliffWeight;
+    // Subtle sleek horizontal horizon swell tied to 1 MiB Diff scene
+    float diffSwell = exp(-pow((uv.y - 0.54) * 5.0, 2.0)) * 2.2 * uDiffWeight;
+    return macro + satin + cliffWave + diffSwell;
+  }
+
+  vec3 surfaceNormal(vec2 pCss, vec2 uv, out float h0) {
+    const float eps = 3.5;
+    vec2 inv = vec2(uDpr) / max(uRes, vec2(1.0));
+    h0 = surfaceHeight(pCss, uv);
+    float hx1 = surfaceHeight(pCss + vec2(eps, 0.0), uv + vec2(eps * inv.x, 0.0));
+    float hx0 = surfaceHeight(pCss - vec2(eps, 0.0), uv - vec2(eps * inv.x, 0.0));
+    float hy1 = surfaceHeight(pCss + vec2(0.0, eps), uv + vec2(0.0, eps * inv.y));
+    float hy0 = surfaceHeight(pCss - vec2(0.0, eps), uv - vec2(0.0, eps * inv.y));
+    float dhdx = (hx1 - hx0) / (2.0 * eps);
+    float dhdy = (hy1 - hy0) / (2.0 * eps);
+    return normalize(vec3(-dhdx, dhdy, 1.0));
+  }
+
+  float D_GGX(float NdotH, float alpha) {
+    float a2 = alpha * alpha;
+    float d = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-6);
+  }
+  float G_SchlickGGX(float NdotV, float k) {
+    return NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
+  }
+  float G_Smith(float NdotV, float NdotL, float rough) {
+    float r = rough + 1.0;
+    float k = (r * r) * 0.125;
+    return G_SchlickGGX(NdotV, k) * G_SchlickGGX(NdotL, k);
+  }
+  vec3 F_Schlick(float cosTheta, vec3 F0) {
+    float m = clamp(1.0 - cosTheta, 0.0, 1.0);
+    float m2 = m * m;
+    return F0 + (1.0 - F0) * (m2 * m2 * m);
+  }
+
+  vec3 acesFilmic(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }
+  vec3 linearToSrgb(vec3 c) {
+    vec3 lo = c * 12.92;
+    vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+    return mix(lo, hi, step(vec3(0.0031308), c));
+  }
+
+  void main() {
+    vec2 pCss = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr;
+    vec2 uv = pCss / max(uRes / uDpr, vec2(1.0));
+
+    float h0;
+    vec3 N = surfaceNormal(pCss, uv, h0);
+
+    // Pure Apple Space Black satin obsidian material
+    vec3 albedo = vec3(0.0052, 0.0058, 0.0074);
+    float roughness = 0.56;
+    vec3 F0 = vec3(0.056, 0.063, 0.078);
+
+    // Velocity-coupled optical light transport (100% isotropic at rest in ANY corner!)
+    float speed = length(uLightVel);
+    float velFactor = clamp(speed / 1800.0, 0.0, 1.0);
+    vec2 velDir = speed > 1.0 ? (uLightVel / speed) : vec2(1.0, 0.0);
+
+    // Orthographic normal viewer V: zero stretch toward viewport center
+    vec3 V = normalize(vec3(-velDir.x * velFactor * 0.06, velDir.y * velFactor * 0.06, 1.0));
+
+    vec2 dXY = pCss - uLight.xy;
+    float along = dot(dXY, velDir);
+    vec2 perp = dXY - velDir * along;
+    float stretch = 1.0 + velFactor * 0.52;
+    vec2 effXY = velDir * (along / stretch) + perp;
+
+    vec3 Lvec = vec3(-effXY.x, effXY.y, uLight.z - h0);
+    float dist = length(Lvec);
+    vec3 L = Lvec / max(dist, 1e-4);
+    vec3 H = normalize(L + V);
+
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 1e-4);
+    float NdotH = max(dot(N, H), 0.0);
+    float HdotV = max(dot(H, V), 0.0);
+
+    // Smooth calibrated inverse-square falloff (silky satin sheen ~28..38/255, NEVER washes out white text!)
+    float dNorm = dist / 315.0;
+    float scrollBoost = 1.0 + clamp(abs(uScrollVel) / 2600.0, 0.0, 0.16) + velFactor * 0.22;
+    float atten = (uLightEnergy * scrollBoost) / (dNorm * dNorm + 0.52);
+
+    // Cool optical daylight tint with ultra-subtle scene atmosphere shift
+    vec3 lightCol = mix(vec3(0.84, 0.89, 1.0), vec3(0.95, 0.85, 0.88), uCliffWeight * 0.22);
+    vec3 radiance = lightCol * atten;
+
+    float alpha = roughness * roughness;
+    float D = D_GGX(NdotH, alpha);
+    float G = G_Smith(NdotV, NdotL, roughness);
+    vec3 F = F_Schlick(HdotV, F0);
+
+    // Whisper-subtle physical chromatic dispersion strictly during fast cursor flicks
+    float disp = velFactor * 0.014;
+    float Dr = D_GGX(clamp(NdotH + disp, 0.0, 1.0), alpha);
+    float Db = D_GGX(clamp(NdotH - disp, 0.0, 1.0), alpha);
+    vec3 spec = (vec3(Dr, D, Db) * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
+    vec3 diff = (vec3(1.0) - F) * albedo / PI;
+
+    vec3 color = (diff + spec) * radiance * NdotL;
+
+    // Gentle deep studio fill so obsidian never clips to dead zero
+    vec3 fillDir = normalize(vec3(-0.18, 0.28, 0.94));
+    float fillNdotL = max(dot(N, fillDir), 0.0);
+    color += albedo * (0.28 + 0.34 * fillNdotL) * vec3(0.76, 0.82, 0.96);
+
+    // Subtle scroll-linked horizontal parallax veil on Scene D (Internals Panorama)
+    float veil = smoothstep(0.0, 1.0, uPanoProgress) * 0.0022 * (0.5 + 0.5 * sin(uv.x * 6.283 - uPanoProgress * 6.283));
+    color += vec3(0.55, 0.68, 1.0) * veil;
+
+    // ACES Filmic -> IEC sRGB -> Jimenez IGN dither
+    color = acesFilmic(color);
+    color = linearToSrgb(color);
+    float j = ign(gl_FragCoord.xy);
+    color = clamp(color + (j - 0.5) / 255.0, 0.0, 1.0);
+    fragColor = vec4(color, 1.0);
+  }`;
+
+  const glState = {
+    gl: null,
+    prog: null,
+    locs: {},
+    ready: false,
+    w: 0,
+    h: 0,
+    dpr: 1,
+    lx: new Spring(window.innerWidth * 0.62, 1.0, 0.24),
+    ly: new Spring(window.innerHeight * 0.34, 1.0, 0.24),
+    lz: new Spring(260, 1.0, 0.22),
+    lEnergy: new Spring(0.78, 1.0, 0.24),
+    sVel: new Spring(0, 1.0, 0.22),
+    cliffW: new Spring(0, 1.0, 0.34),
+    diffW: new Spring(0, 1.0, 0.34),
+    panoProg: new Spring(0, 1.0, 0.20),
+    panoX: new Spring(0, 1.0, 0.18),
+    lastMs: 0,
+    raf: 0,
+    running: false,
+    frames: 0,
+    glErrors: 0
+  };
+
+  function compileShader(gl, type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const m = gl.getShaderInfoLog(sh);
+      gl.deleteShader(sh);
+      throw new Error(m);
+    }
+    return sh;
+  }
+
+  function initGL() {
+    const gl = canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true
+    });
+    if (!gl) {
+      return false;
+    }
+    try {
+      const vs = compileShader(gl, gl.VERTEX_SHADER, VS);
+      const fs = compileShader(gl, gl.FRAGMENT_SHADER, FS);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog));
+      }
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      glState.gl = gl;
+      glState.prog = prog;
+      glState.locs = {
+        uRes: gl.getUniformLocation(prog, "uRes"),
+        uDpr: gl.getUniformLocation(prog, "uDpr"),
+        uScrollY: gl.getUniformLocation(prog, "uScrollY"),
+        uScrollVel: gl.getUniformLocation(prog, "uScrollVel"),
+        uLight: gl.getUniformLocation(prog, "uLight"),
+        uLightVel: gl.getUniformLocation(prog, "uLightVel"),
+        uLightEnergy: gl.getUniformLocation(prog, "uLightEnergy"),
+        uCliffWeight: gl.getUniformLocation(prog, "uCliffWeight"),
+        uDiffWeight: gl.getUniformLocation(prog, "uDiffWeight"),
+        uPanoProgress: gl.getUniformLocation(prog, "uPanoProgress")
+      };
+      glState.ready = true;
+      resizeGL();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function resizeGL() {
+    if (!glState.gl) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(window.innerWidth * dpr));
+    const h = Math.max(1, Math.round(window.innerHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      glState.w = w;
+      glState.h = h;
+      glState.dpr = dpr;
+      glState.gl.viewport(0, 0, w, h);
+    }
+  }
+
+  function renderGL(dt) {
+    if (!glState.ready) return true;
+    const gl = glState.gl;
+    const lx = glState.lx.step(dt);
+    const ly = glState.ly.step(dt);
+    const lz = glState.lz.step(dt);
+    const le = glState.lEnergy.step(dt);
+    const sv = glState.sVel.step(dt);
+    const cw = glState.cliffW.step(dt);
+    const dw = glState.diffW.step(dt);
+    const pp = glState.panoProg.step(dt);
+    const px = glState.panoX.step(dt);
+
+    // Apply silky spring-damped horizontal panorama + real velocity skew & parallax
+    if (!isCompact()) {
+      const skew = Math.max(-2.6, Math.min(2.6, glState.panoX.v * -0.00055));
+      panoRail.style.transform = `translate3d(${(-px).toFixed(2)}px, 0, 0) skewX(${skew.toFixed(3)}deg)`;
+      const statLag = Math.max(-18, Math.min(18, glState.panoX.v * 0.0045));
+      for (let i = 0; i < panoStats.length; i++) {
+        panoStats[i].style.transform = Math.abs(statLag) > 0.05 ? `translate3d(${statLag.toFixed(2)}px, 0, 0)` : "";
+      }
+      panoBarFill.style.transform = `scaleX(${clamp01(pp).toFixed(4)})`;
+    } else {
+      panoRail.style.transform = "";
+    }
+
+    gl.useProgram(glState.prog);
+    gl.uniform2f(glState.locs.uRes, glState.w, glState.h);
+    gl.uniform1f(glState.locs.uDpr, glState.dpr);
+    gl.uniform1f(glState.locs.uScrollY, smoothScrollY.x);
+    gl.uniform1f(glState.locs.uScrollVel, sv);
+    gl.uniform3f(glState.locs.uLight, lx, ly, lz);
+    gl.uniform2f(glState.locs.uLightVel, glState.lx.v, glState.ly.v);
+    gl.uniform1f(glState.locs.uLightEnergy, le);
+    gl.uniform1f(glState.locs.uCliffWeight, cw);
+    gl.uniform1f(glState.locs.uDiffWeight, dw);
+    gl.uniform1f(glState.locs.uPanoProgress, pp);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    glState.frames++;
+    if (glState.frames === 1 && gl.getError() !== gl.NO_ERROR) glState.glErrors++;
+
+    return (
+      glState.lx.settled() && glState.ly.settled() && glState.lz.settled() &&
+      glState.lEnergy.settled() && glState.sVel.settled() && glState.cliffW.settled() &&
+      glState.diffW.settled() && glState.panoProg.settled() && glState.panoX.settled()
+    );
+  }
+
+  /* =========================================================================
+     3. SCENE B — HIDPI CANVAS 2D 516 SPECTRUM (Precision Optics + Momentum)
+     ========================================================================= */
+  const DATASETS = {
+    win: {
+      maxY: 1650,
+      ticks: [0, 400, 800, 1200, 1600],
+      bars: [
+        { lbl: "514", val: 16, note: "Normal pre-cliff tail · 1 block" },
+        { lbl: "515", val: 15, note: "7,948 B median ciphertext · 1 block" },
+        { lbl: "516", val: 1498, sub: "1 block", hot: true, note: "8,036 B median ciphertext · 71.2% below 80% quota" },
+        { lbl: "517", val: 2, note: "Step jump to 2 blocks · 10,584 B median" },
+        { lbl: "518", val: 2, note: "Post-wall floor across 34,523 Plus calls" },
+        { lbl: "1034", val: 364, sub: "2 blocks", harmonic: true, note: "15,748 B median ciphertext · harmonic 518 × 2 − 2" },
+        { lbl: "1552", val: 98, sub: "3 blocks", harmonic: true, note: "23,238 B median ciphertext · harmonic 518 × 3 − 2" },
+        { lbl: "2070", val: 41, sub: "4 blocks", harmonic: true, note: "32,012 B median ciphertext · harmonic 518 × 4 − 2" }
+      ]
+    },
+    pro: {
+      maxY: 9600,
+      ticks: [0, 2400, 4800, 7200, 9600],
+      bars: [
+        { lbl: "514", val: 0, hidden: true, note: "Not itemized in third-party Pro summary" },
+        { lbl: "515", val: 70, note: "Pre-cliff baseline across 246,794 Pro calls" },
+        { lbl: "516", val: 9021, sub: "1 block", hot: true, note: "9,021 hits · 1,613 of 1,661 single-block · 75.7% zero-reasoning" },
+        { lbl: "517", val: 0, note: "Exactly 0 calls out of 246,794 Pro calls" },
+        { lbl: "518", val: 0, hidden: true, note: "Not itemized in third-party Pro summary" },
+        { lbl: "1034", val: 1280, sub: "2 blocks", harmonic: true, note: "Independent reproduction of 518 × 2 − 2 harmonic" },
+        { lbl: "1552", val: 384, sub: "3 blocks", harmonic: true, note: "Independent reproduction of 518 × 3 − 2 harmonic" },
+        { lbl: "2070", val: 139, sub: "4 blocks", harmonic: true, note: "Independent reproduction of 518 × 4 − 2 harmonic" }
+      ]
+    }
+  };
+
+  const scopeWrap = document.getElementById("scopeWrap");
+  const scopeCanvas = document.getElementById("scopeCanvas");
+  const sctx = scopeCanvas.getContext("2d");
+  const roToken = document.getElementById("roToken");
+  const roCalls = document.getElementById("roCalls");
+  const roNote = document.getElementById("roNote");
+
+  let activeDs = "win";
+  let focusedIdx = 2;
+  let scopeW = 1000;
+  let scopeH = 340;
+  let scopeDpr = 1;
+  let barCenters = [];
+  let harmonicReveal = new Spring(1, 1.0, 0.36);
+
+  const barSprings = DATASETS.win.bars.map(b => new Spring(b.val / DATASETS.win.maxY, 0.86, 0.34));
+  const barGlow = DATASETS.win.bars.map((_, i) => new Spring(i === 2 ? 1 : 0, 1.0, 0.24));
+  const laserX = new Spring(0, 1.0, 0.16);
+
+  function computeScopeGeometry() {
+    const r = scopeWrap.getBoundingClientRect();
+    scopeDpr = Math.min(window.devicePixelRatio || 1, 2);
+    scopeW = Math.max(320, Math.round(r.width));
+    scopeH = Math.max(240, Math.round(r.height));
+    const cw = Math.round(scopeW * scopeDpr);
+    const ch = Math.round(scopeH * scopeDpr);
+    if (scopeCanvas.width !== cw || scopeCanvas.height !== ch) {
+      scopeCanvas.width = cw;
+      scopeCanvas.height = ch;
+    }
+    const padL = scopeW < 560 ? 44 : 62;
+    const padR = 16;
+    const padT = 34;
+    const padB = 56;
+    const plotW = scopeW - padL - padR;
+    const gapMid = Math.max(26, plotW * 0.085);
+    const gapIn = Math.max(8, plotW * 0.022);
+    const barW = Math.max(22, (plotW - 6 * gapIn - gapMid) / 8);
+    const usedW = 8 * barW + 6 * gapIn + gapMid;
+    const x0 = padL + (plotW - usedW) * 0.5;
+    barCenters = [];
+    let x = x0;
+    for (let i = 0; i < 8; i++) {
+      if (i === 5) x = x - gapIn + gapMid;
+      barCenters.push({ x, w: barW, cx: x + barW * 0.5 });
+      x += barW + gapIn;
+    }
+    return { padL, padR, padT, padB, plotH: scopeH - padT - padB, baseY: scopeH - padB };
+  }
+
+  let scopeGeo = computeScopeGeometry();
+  laserX.x = barCenters[focusedIdx].cx;
+  laserX.target = barCenters[focusedIdx].cx;
+
+  function updateReadout(idx) {
+    focusedIdx = idx;
+    const ds = DATASETS[activeDs];
+    const b = ds.bars[idx];
+    roToken.textContent = `${b.lbl} tokens`;
+    roToken.className = "ro-v" + (b.hot ? " hot" : "");
+    roCalls.textContent = b.hidden ? "n/a" : b.val.toLocaleString("en-US");
+    roNote.textContent = b.note;
+    laserX.setTarget(barCenters[idx].cx);
+    barGlow.forEach((g, i) => g.setTarget(i === idx ? 1 : 0));
+    wake();
+  }
+
+  function applyDataset(key) {
+    activeDs = key;
+    const ds = DATASETS[key];
+    ds.bars.forEach((b, i) => barSprings[i].setTarget(b.val / ds.maxY));
+    updateReadout(focusedIdx);
+    wake();
+  }
+
+  function renderScope(dt) {
+    const ds = DATASETS[activeDs];
+    let settled = true;
+    const g = scopeGeo;
+    const hr = harmonicReveal.step(dt);
+    if (!harmonicReveal.settled()) settled = false;
+
+    sctx.setTransform(scopeDpr, 0, 0, scopeDpr, 0, 0);
+    sctx.clearRect(0, 0, scopeW, scopeH);
+
+    // Precision subtle horizontal gridlines
+    sctx.font = "500 11px 'IBM Plex Mono', monospace";
+    sctx.textAlign = "right";
+    sctx.textBaseline = "middle";
+    ds.ticks.forEach((t) => {
+      const y = g.baseY - (t / ds.maxY) * g.plotH;
+      sctx.strokeStyle = t === 0 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.055)";
+      sctx.lineWidth = t === 0 ? 1.2 : 1;
+      sctx.beginPath();
+      sctx.moveTo(g.padL, y);
+      sctx.lineTo(scopeW - g.padR, y);
+      sctx.stroke();
+
+      sctx.fillStyle = "#5E6778";
+      sctx.fillText(t.toLocaleString("en-US"), g.padL - 10, y);
+    });
+
+    // Subtle axis break ellipsis between 518 and 1034 (no slashes!)
+    const breakX = (barCenters[4].x + barCenters[4].w + barCenters[5].x) * 0.5;
+    sctx.fillStyle = "#5E6778";
+    for (let k = -1; k <= 1; k++) {
+      sctx.beginPath();
+      sctx.arc(breakX + k * 7, g.baseY, 1.6, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    // Step bar springs & collect harmonic crest points
+    const heights = [];
+    const tops = [];
+    for (let i = 0; i < 8; i++) {
+      const r = Math.max(0, barSprings[i].step(dt));
+      const gw = barGlow[i].step(dt);
+      if (!barSprings[i].settled() || !barGlow[i].settled()) settled = false;
+      const b = ds.bars[i];
+      let h = r * g.plotH;
+      if (b.val > 0 && h < 5) h = b.val > 10 ? 8 : 5;
+      if (b.val === 0 && r < 0.002) h = 0;
+      heights.push(h);
+      tops.push(g.baseY - h);
+
+      const bc = barCenters[i];
+      const yTop = g.baseY - h;
+
+      if (h > 0.5) {
+        // Soft optical ambient bloom behind active or 516 bar
+        if (b.hot || gw > 0.05) {
+          const rad = Math.max(bc.w * 1.4, 52);
+          const rg = sctx.createRadialGradient(bc.cx, yTop + h * 0.35, 2, bc.cx, yTop + h * 0.35, rad);
+          const alphaBloom = b.hot ? (0.14 + 0.14 * gw) : (0.12 * gw);
+          rg.addColorStop(0, b.hot ? `rgba(255,77,88,${alphaBloom.toFixed(3)})` : `rgba(180,204,255,${alphaBloom.toFixed(3)})`);
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          sctx.fillStyle = rg;
+          sctx.fillRect(bc.cx - rad, yTop - 24, rad * 2, h + 24);
+        }
+
+        // Precision vertical optical gradient fill (machined glass-anodized feel)
+        const grad = sctx.createLinearGradient(0, yTop, 0, g.baseY);
+        const focusAlpha = 0.56 + 0.44 * gw;
+        if (b.hot) {
+          grad.addColorStop(0, `rgba(255, 86, 98, ${(0.88 + 0.12 * gw).toFixed(3)})`);
+          grad.addColorStop(0.55, `rgba(229, 58, 72, ${(0.58 + 0.22 * gw).toFixed(3)})`);
+          grad.addColorStop(1, "rgba(180, 34, 48, 0.12)");
+        } else if (b.harmonic) {
+          grad.addColorStop(0, `rgba(228, 236, 250, ${(0.62 * focusAlpha + 0.25).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(136, 180, 255, ${(0.08 + 0.08 * gw).toFixed(3)})`);
+        } else {
+          grad.addColorStop(0, `rgba(130, 144, 170, ${(0.48 + 0.32 * gw).toFixed(3)})`);
+          grad.addColorStop(1, "rgba(80, 92, 114, 0.08)");
+        }
+
+        const radius = Math.min(4, bc.w * 0.14, h * 0.5);
+        sctx.beginPath();
+        sctx.moveTo(bc.x, g.baseY);
+        sctx.lineTo(bc.x, yTop + radius);
+        sctx.quadraticCurveTo(bc.x, yTop, bc.x + radius, yTop);
+        sctx.lineTo(bc.x + bc.w - radius, yTop);
+        sctx.quadraticCurveTo(bc.x + bc.w, yTop, bc.x + bc.w, yTop + radius);
+        sctx.lineTo(bc.x + bc.w, g.baseY);
+        sctx.closePath();
+        sctx.fillStyle = grad;
+        sctx.fill();
+
+        // Crisp 1.5px optical specular top rim
+        sctx.fillStyle = b.hot
+          ? `rgba(255, 190, 196, ${(0.65 + 0.35 * gw).toFixed(3)})`
+          : `rgba(245, 248, 255, ${(0.28 + 0.55 * gw).toFixed(3)})`;
+        sctx.fillRect(bc.x + 1, yTop, bc.w - 2, 1.5);
+      }
+
+      // Live spring value above bar
+      const dispVal = b.hidden ? "\u2014" : Math.round(r * ds.maxY).toLocaleString("en-US");
+      sctx.font = `${b.hot || gw > 0.4 ? "600" : "500"} 12px 'IBM Plex Mono', monospace`;
+      sctx.textAlign = "center";
+      sctx.textBaseline = "bottom";
+      sctx.fillStyle = b.hot ? "#FF8088" : (gw > 0.3 ? "#F5F7FA" : "#8F99AC");
+      sctx.fillText(dispVal, bc.cx, yTop - 8);
+
+      // X-axis token label
+      sctx.font = `${b.hot || gw > 0.4 ? "600" : "500"} 12.5px 'IBM Plex Mono', monospace`;
+      sctx.textBaseline = "top";
+      sctx.fillStyle = b.hot ? "#FF8088" : (gw > 0.3 ? "#F5F7FA" : "#98A1B2");
+      sctx.fillText(b.lbl, bc.cx, g.baseY + 12);
+
+      if (b.sub) {
+        sctx.font = "400 11px 'Geologica', sans-serif";
+        sctx.fillStyle = "#5E6778";
+        sctx.fillText(b.sub, bc.cx, g.baseY + 31);
+      }
+    }
+
+    // Harmonic decay envelope curve connecting 516 -> 1034 -> 1552 -> 2070 (scroll-coupled reveal!)
+    if (hr > 0.02) {
+      const hIdx = [2, 5, 6, 7];
+      sctx.save();
+      sctx.beginPath();
+      const p0 = { x: barCenters[2].cx, y: tops[2] - 2 };
+      sctx.moveTo(p0.x, p0.y);
+      for (let k = 1; k < hIdx.length; k++) {
+        const prev = { x: barCenters[hIdx[k - 1]].cx, y: tops[hIdx[k - 1]] - 2 };
+        const cur = { x: barCenters[hIdx[k]].cx, y: tops[hIdx[k]] - 2 };
+        const mx = (prev.x + cur.x) * 0.5;
+        sctx.bezierCurveTo(mx, prev.y, mx, cur.y, cur.x, cur.y);
+      }
+      sctx.setLineDash([4, 5]);
+      sctx.strokeStyle = `rgba(255, 130, 140, ${(0.36 * hr).toFixed(3)})`;
+      sctx.lineWidth = 1.25;
+      sctx.stroke();
+      sctx.setLineDash([]);
+      sctx.restore();
+    }
+
+    // Velocity-tilted magnetic laser reticle!
+    const lx = laserX.step(dt);
+    if (!laserX.settled()) settled = false;
+    const tilt = Math.max(-14, Math.min(14, laserX.v * 0.0055));
+    const lg = sctx.createLinearGradient(lx, g.padT, lx, g.baseY);
+    lg.addColorStop(0, "rgba(245,247,250,0.04)");
+    lg.addColorStop(0.5, "rgba(245,247,250,0.42)");
+    lg.addColorStop(1, "rgba(245,247,250,0.12)");
+    sctx.strokeStyle = lg;
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    sctx.moveTo(lx + tilt, g.padT);
+    sctx.lineTo(lx - tilt * 0.35, g.baseY);
+    sctx.stroke();
+
+    // Precision active dot on baseline
+    sctx.fillStyle = "#F5F7FA";
+    sctx.beginPath();
+    sctx.arc(lx, g.baseY, 3, 0, Math.PI * 2);
+    sctx.fill();
+
+    return settled;
+  }
+
+  // Apple exact momentum projection & rubber-banding
+  function projectMomentum(vPxPerSec, decel = 0.992) {
+    return (vPxPerSec / 1000) * decel / (1 - decel);
+  }
+  function rubberband(overshoot, dim, c = 0.55) {
+    return (overshoot * dim * c) / (dim + c * Math.abs(overshoot));
+  }
+  function nearestBar(localX) {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < barCenters.length; i++) {
+      const d = Math.abs(localX - barCenters[i].cx);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+  function clientToScopeX(clientX) {
+    const r = scopeWrap.getBoundingClientRect();
+    const raw = clientX - r.left;
+    const minX = barCenters[0].cx;
+    const maxX = barCenters[barCenters.length - 1].cx;
+    if (raw < minX) return minX + rubberband(raw - minX, 140, 0.55);
+    if (raw > maxX) return maxX + rubberband(raw - maxX, 140, 0.55);
+    return raw;
+  }
+
+  let scrubbing = false;
+  const scrubHist = [];
+
+  scopeWrap.addEventListener("pointerdown", (e) => {
+    scrubbing = true;
+    scrubHist.length = 0;
+    try { scopeWrap.setPointerCapture(e.pointerId); } catch {}
+    const sx = clientToScopeX(e.clientX);
+    scrubHist.push({ x: sx, t: performance.now() });
+    laserX.damping = 1.0;
+    laserX.x = sx;
+    laserX.target = sx;
+    laserX.v = 0;
+    updateReadout(nearestBar(sx));
+    laserX.target = sx;
+  });
+
+  scopeWrap.addEventListener("pointermove", (e) => {
+    const sx = clientToScopeX(e.clientX);
+    if (scrubbing) {
+      scrubHist.push({ x: sx, t: performance.now() });
+      if (scrubHist.length > 5) scrubHist.shift();
+      laserX.x = sx;
+      laserX.target = sx;
+      laserX.v = 0;
+      const idx = nearestBar(sx);
+      if (idx !== focusedIdx) updateReadout(idx);
+      laserX.target = sx;
+      wake();
+    } else if (e.pointerType === "mouse") {
+      laserX.damping = 1.0;
+      const idx = nearestBar(sx);
+      if (idx !== focusedIdx) updateReadout(idx);
+    }
+  });
+
+  const endScrub = () => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    let relVel = 0;
+    if (scrubHist.length >= 2) {
+      const a = scrubHist[0];
+      const b = scrubHist[scrubHist.length - 1];
+      relVel = (b.x - a.x) / Math.max(0.008, (b.t - a.t) / 1000);
+    }
+    const proj = laserX.x + projectMomentum(relVel, 0.992);
+    const idx = nearestBar(proj);
+    laserX.damping = Math.abs(relVel) > 220 ? 0.80 : 1.0;
+    laserX.v = Math.max(-4200, Math.min(4200, relVel));
+    updateReadout(idx);
+  };
+  scopeWrap.addEventListener("pointerup", endScrub);
+  scopeWrap.addEventListener("pointercancel", endScrub);
+
+  // Dataset segmented indicator
+  const dsTabs = document.getElementById("dsTabs");
+  const dsInd = document.getElementById("dsInd");
+  const dsBtns = Array.from(dsTabs.querySelectorAll(".seg-btn"));
+  function placeDsInd(btn) {
+    dsInd.style.width = `${btn.offsetWidth}px`;
+    dsInd.style.transform = `translateX(${btn.offsetLeft - 3}px)`;
+  }
+  dsBtns.forEach(b => b.addEventListener("click", () => {
+    dsBtns.forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
+    placeDsInd(b);
+    applyDataset(b.dataset.ds);
+  }));
+
+  /* =========================================================================
+     4. SCENE C — SCROLL-SCRUBBED & CLICKABLE 3-STAGE CAUSAL PROOF
+     ========================================================================= */
+  const STAGES = {
+    optout: {
+      file: "Official OpenAI Export · user_settings.json",
+      offset: "Server-verified EU account",
+      html: `<pre><span class="t-cmt"># Server-side settings exported directly by OpenAI:</span>
+{
+  <span class="t-str">"training_allowed"</span>: <span class="t-kw">false</span>,
+  <span class="t-str">"video_training_allowed"</span>: <span class="t-kw">false</span>,
+  <span class="t-str">"voice_training_allowed"</span>: <span class="t-kw">false</span>,
+  <span class="t-str">"model_picker_persists_ultra_effort"</span>: <span class="t-kw">true</span>
+}
+
+<span class="t-cmt"># Meanwhile in export_manifest.json (0 of 215 Codex sessions):</span>
+{
+  <span class="t-str">"omissions"</span>: [],
+  <span class="t-str">"incomplete_corpora"</span>: []
+}</pre>`
+    },
+    asar: {
+      file: "Signed app.asar · async/907538.0572f09d40.js",
+      offset: "Win 0x1fcb5ad3 · macOS 0x1fc7267f",
+      html: `<pre><span class="t-kw">function</span> td(e) {
+  <span class="t-kw">let</span> t = e.queryClient.getQueryData([<span class="t-str">"accounts"</span>, <span class="t-str">"check"</span>]),
+      n = t?.account_ordering?.[0],
+      r = t?.accounts?.find(({ id: e }) =&gt; e === n),
+      i = r?.is_zdr === !1
+       || (r?.is_zdr === !0 &amp;&amp; !0 === r.is_openai_internal);
+  <span class="t-kw">return</span> null != n &amp;&amp; i ? n : null;
+}
+
+<span class="t-cmt"># Zero checks of [analytics] enabled = false or training_allowed</span>
+submitCodexAnalyticsEvent: <span class="t-str">"chatgpt"</span> === D ? ev.UD : null
+
+<span class="t-cmt"># Raw unified git diff cap (Win 0x1ff5437b): 1,048,576 B (1 MiB)</span>
+{ diff, between_turn_diff, session_start_diff, repository_full_name }</pre>`
+    },
+    livelog: {
+      file: "%LOCALAPPDATA%\\Codex\\Logs (Windows Desktop)",
+      offset: "catch(e) at 0x1fcb8092 post-gate 586515394",
+      html: `<pre><span class="t-cmt"># Two live captures on the exact same opted-out EU account:</span>
+<span class="t-hi">2026-11-05T07:48:12.183Z</span> warning [electron-message-handler]
+  Failed to complete turn diff analytics capture
+  errorMessage=<span class="t-str">"Git snapshot became stale"</span> at sVr.handleResponse
+
+<span class="t-hi">2026-11-05T08:12:45.322Z</span> warning [electron-message-handler]
+  Failed to complete turn diff analytics capture
+  errorMessage=<span class="t-str">"Git snapshot became stale"</span> at sVr.handleResponse
+
+<span class="t-cmt"># When the git snapshot is fresh, zero local log lines are written</span>
+<span class="t-cmt"># and the raw diff posts silently to wham analytics-events.</span></pre>`
+    }
+  };
+
+  const STAGE_ORDER = ["optout", "asar", "livelog"];
+  const diffTabs = Array.from(document.querySelectorAll(".diff-tab"));
+  const diffRail = document.getElementById("diffRail");
+  const stageFile = document.getElementById("stageFile");
+  const stageOffset = document.getElementById("stageOffset");
+  const stageBody = document.getElementById("stageBody");
+  let activeStage = "optout";
+  let stageTimer = 0;
+  let manualDiffLockUntil = 0;
+
+  function placeDiffRail(btn) {
+    diffRail.style.transform = `translateY(${btn.offsetTop}px)`;
+    diffRail.style.height = `${btn.offsetHeight}px`;
+  }
+
+  function selectStage(key, instant = false) {
+    if (key === activeStage && !instant) return;
+    activeStage = key;
+    const btn = diffTabs.find(b => b.dataset.stage === key) || diffTabs[0];
+    diffTabs.forEach(b => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+    placeDiffRail(btn);
+    const s = STAGES[key];
+    stageFile.textContent = s.file;
+    stageOffset.textContent = s.offset;
+    if (instant || reducedMotion) {
+      stageBody.innerHTML = s.html;
+      return;
+    }
+    clearTimeout(stageTimer);
+    stageBody.classList.add("swapping");
+    stageTimer = setTimeout(() => {
+      stageBody.innerHTML = s.html;
+      stageBody.classList.remove("swapping");
+    }, 95);
+  }
+
+  diffTabs.forEach(btn => btn.addEventListener("click", () => {
+    manualDiffLockUntil = performance.now() + 1800;
+    selectStage(btn.dataset.stage);
+  }));
+
+  /* =========================================================================
+     5. RULED-OUT NON-FINDINGS FILTER & COPY BUTTON
+     ========================================================================= */
+  const NON_FINDINGS = [
+    { cat: "benign", tag: "Measurement", claim: "codex.response.receive_wait_ms as TTFT collapse", truth: "Logged per handle_output_item_done (stream buffer read wait, not TTFT)." },
+    { cat: "benign", tag: "Optional UI", claim: "x-codex-safety-buffering-faster-model header", truth: "Verified in safety_buffering.rs: drives an optional Retry button, not silent swapping." },
+    { cat: "benign", tag: "Authenticated", claim: "wham remote control as backdoor", truth: "Protected by MFA and TPM device-key enrollment (0 enrollments on test hosts)." },
+    { cat: "benign", tag: "Local Bench", claim: "shadow_selection_experiment as throttling", truth: "Local benchmark comparing 5 lexical rankers over SKILL.md; no external leakage." },
+    { cat: "benign", tag: "Manual Dialog", claim: "browserProfileImporter silent theft", truth: "Imports browser data only via explicit manual dialog (passwords unchecked by default)." },
+    { cat: "patched", tag: "0 Reroutes", claim: "Silent astra to luna reroutes inside Codex", truth: "0 model_reroute events; background luna calls come from ephemeral helper slots." },
+    { cat: "patched", tag: "Auth IPC", claim: "CodexSandboxService LocalSystem pipe LPE", truth: "Audited live DACL, SDDL, and ipc authentication: properly authenticated, not LPE." },
+    { cat: "patched", tag: "Scoped", claim: "#23794, PR #50811 & accepted_lines.rs", truth: "#23794 restored opt-in; summary none came from PR #13617; per-line SHA-1 removed in #38473." },
+    { cat: "external", tag: "Quarantined", claim: "Viral issue #59060 (destroyed systemd)", truth: "Excluded after checking the author's pattern of disputed posts across other repos." },
+    { cat: "external", tag: "Microsoft", claim: "#55150 dc.services.visualstudio.com", truth: "Endpoint belongs to Microsoft Application Insights, not OpenAI." }
+  ];
+
+  const nfRows = document.getElementById("nfRows");
+  const nfBtns = Array.from(document.querySelectorAll("#nfFilters .filter-btn"));
+  function renderNF(cat) {
+    nfRows.innerHTML = "";
+    NON_FINDINGS.filter(x => cat === "all" || x.cat === cat).forEach(x => {
+      const row = document.createElement("div");
+      row.className = "nf-row";
+      row.innerHTML = `<div class="nf-claim">${x.claim}</div><div class="nf-tag">${x.tag}</div><div class="nf-truth">${x.truth}</div>`;
+      nfRows.append(row);
+    });
+  }
+  nfBtns.forEach(b => b.addEventListener("click", () => {
+    nfBtns.forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    renderNF(b.dataset.cat);
+  }));
+
+  const copyBtn = document.getElementById("copyBtn");
+  const copyLbl = document.getElementById("copyLbl");
+  let copyTimer = 0;
+  copyBtn.addEventListener("click", () => {
+    const txt = document.getElementById("cmdPre").textContent;
+    const swap = (s) => {
+      copyBtn.classList.add("swapping");
+      setTimeout(() => { copyLbl.textContent = s; copyBtn.classList.remove("swapping"); }, 85);
+    };
+    const ok = () => {
+      clearTimeout(copyTimer);
+      swap("Copied");
+      copyTimer = setTimeout(() => swap("Copy Commands"), 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(ok).catch(ok);
+    } else {
+      ok();
+    }
+  });
+
+  /* =========================================================================
+     6. BUTTER-SMOOTH SPRING SCROLL + DIRECTIONAL SLIDE MAGNET (ZERO DEAD GAPS)
+     ========================================================================= */
+  let prevScrollY = window.scrollY || 0;
+  let prevScrollT = performance.now();
+  let scrollDecayTimer = 0;
+  let panoMaxShift = 0;
+  let currentSceneName = "top";
+  let pointerIsDown = false;
+  let inScrollGesture = false;
+  let gestureStartY = window.scrollY || 0;
+  let lastScrollDir = 1;
+  let activePanoSlide = 0;
+
+  const smoothScrollY = new Spring(window.scrollY || 0, 1.0, 0.14);
+  const snapSpring = new Spring(window.scrollY || 0, 1.0, 0.34);
+  let snapActive = false;
+  let magnetTimer = 0;
+  let lastProgrammaticY = -1;
+  let ignoreScrollUntil = 0;
+  let snapCount = 0;
+
+  const ruledOutEl = document.getElementById("ruled-out");
+  const reproduceEl = document.getElementById("reproduce");
+  const contactEl = document.getElementById("contact");
+
+  function measurePano() {
+    panoMaxShift = Math.max(0, panoRail.scrollWidth - panoViewport.clientWidth);
+  }
+
+  function getPanoSlideAnchorY(idx) {
+    const vh = window.innerHeight;
+    const iSpan = Math.max(1, trackInternals.offsetHeight - vh);
+    const maxShift = Math.max(1, panoMaxShift);
+    const k = Math.max(0, Math.min(panoSlides.length - 1, idx));
+    const targetX = k >= panoSlides.length - 1 ? maxShift : Math.min(maxShift, panoSlides[k].offsetLeft);
+    const pInt = 0.04 + 0.88 * (targetX / maxShift);
+    return Math.round(trackInternals.offsetTop + iSpan * pInt);
+  }
+
+  function getSceneAnchorY(id) {
+    const el = document.getElementById(id);
+    if (!el) return 0;
+    const vh = window.innerHeight;
+    const maxS = Math.max(0, document.documentElement.scrollHeight - vh);
+    if (id === "top") return 0;
+    if (id === "cliff") {
+      const span = Math.max(0, el.offsetHeight - vh);
+      return isCompact() ? el.offsetTop - 52 : Math.round(el.offsetTop + span * 0.25);
+    }
+    if (id === "gitdiff") {
+      const span = Math.max(0, el.offsetHeight - vh);
+      return isCompact() ? el.offsetTop - 52 : Math.round(el.offsetTop + span * 0.14);
+    }
+    if (id === "internals") {
+      return isCompact() ? el.offsetTop - 52 : getPanoSlideAnchorY(0);
+    }
+    if (id === "contact") return maxS;
+    return Math.max(0, Math.min(maxS, el.offsetTop - 52));
+  }
+
+  // Slide anchors ONLY for interactive slide tracks (NEVER hijacks free reading inside #ruled-out / #reproduce!)
+  function getSlideAnchors() {
+    const vh = window.innerHeight;
+    const maxS = Math.max(0, document.documentElement.scrollHeight - vh);
+    const out = [0];
+
+    const cSpan = Math.max(0, trackCliff.offsetHeight - vh);
+    out.push(Math.round(trackCliff.offsetTop + cSpan * 0.25));
+
+    const dSpan = Math.max(0, trackDiff.offsetHeight - vh);
+    out.push(Math.round(trackDiff.offsetTop + dSpan * 0.14));
+    out.push(Math.round(trackDiff.offsetTop + dSpan * 0.50));
+    out.push(Math.round(trackDiff.offsetTop + dSpan * 0.82));
+
+    for (let k = 0; k < panoSlides.length; k++) {
+      out.push(getPanoSlideAnchorY(k));
+    }
+
+    // Entry anchor into Ruled Out (so leaving the last Internals slide lands cleanly on Ruled Out, then free-scrolls!)
+    if (ruledOutEl) out.push(Math.max(0, Math.min(maxS, ruledOutEl.offsetTop - 52)));
+    out.push(maxS);
+    return out.sort((a, b) => a - b);
+  }
+
+  function cancelSnap() {
+    if (snapActive) snapActive = false;
+    clearTimeout(magnetTimer);
+  }
+
+  function setNativeScrollProgrammatic(y) {
+    lastProgrammaticY = y;
+    ignoreScrollUntil = performance.now() + 95;
+    window.scrollTo(0, y);
+    prevScrollY = window.scrollY || y;
+  }
+
+  function springScrollTo(targetY, instant = false) {
+    const maxS = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const clamped = Math.max(0, Math.min(maxS, Math.round(targetY)));
+    clearTimeout(magnetTimer);
+    inScrollGesture = false;
+    gestureStartY = clamped;
+    if (instant || reducedMotion) {
+      snapActive = false;
+      setNativeScrollProgrammatic(clamped);
+      smoothScrollY.x = clamped;
+      smoothScrollY.target = clamped;
+      smoothScrollY.v = 0;
+      applyChoreographyAt(clamped);
+      wake();
+      return;
+    }
+    snapSpring.x = window.scrollY || 0;
+    snapSpring.v = 0;
+    snapSpring.target = clamped;
+    snapActive = true;
+    snapCount++;
+    wake();
+  }
+
+  function scheduleMagnet() {
+    clearTimeout(magnetTimer);
+    if (isCompact() || pointerIsDown || snapActive) return;
+    magnetTimer = setTimeout(() => {
+      if (isCompact() || pointerIsDown || snapActive) return;
+      const sy = window.scrollY || 0;
+      const vh = window.innerHeight;
+      const maxS = Math.max(0, document.documentElement.scrollHeight - vh);
+      const moved = sy - gestureStartY;
+      const dir = moved > 0 ? 1 : (moved < 0 ? -1 : lastScrollDir);
+      inScrollGesture = false;
+
+      // 1. FREE READING ZONE (#ruled-out & #reproduce): NEVER pull backward or interrupt reading!
+      const freeStart = ruledOutEl ? (ruledOutEl.offsetTop - 48) : Infinity;
+      const contactZoneStart = contactEl ? (contactEl.offsetTop - vh * 0.42) : maxS;
+      if (sy >= freeStart && sy < contactZoneStart) {
+        gestureStartY = sy;
+        return;
+      }
+
+      // 2. CLOSING CONTACT SLIDE: gently settle to bottom ONLY when scrolling down into Contact
+      if (sy >= contactZoneStart) {
+        if (dir > 0 && maxS - sy > 6 && maxS - sy < vh * 0.65) {
+          springScrollTo(maxS);
+        } else {
+          gestureStartY = sy;
+        }
+        return;
+      }
+
+      // 3. INTERACTIVE SLIDE ZONE (Hero -> 516 Wall -> 1 MiB Diff -> Internals Panorama):
+      // Strict directional snapping — 1 wheel notch forward ALWAYS advances, NEVER snaps back to old slide!
+      const anchors = getSlideAnchors();
+      let target = null;
+
+      if (Math.abs(moved) >= 20) {
+        if (dir > 0) {
+          for (let i = 0; i < anchors.length; i++) {
+            const a = anchors[i];
+            if (a > gestureStartY + 18 && a >= sy - 32) {
+              target = a;
+              break;
+            }
+          }
+        } else {
+          for (let i = anchors.length - 1; i >= 0; i--) {
+            const a = anchors[i];
+            if (a < gestureStartY - 18 && a <= sy + 32) {
+              target = a;
+              break;
+            }
+          }
+        }
+      } else {
+        // Tiny sub-20px tremor: settle only if virtually on top of an anchor
+        let best = sy, bestD = Infinity;
+        for (let i = 0; i < anchors.length; i++) {
+          const d = Math.abs(anchors[i] - sy);
+          if (d < bestD) { bestD = d; best = anchors[i]; }
+        }
+        if (bestD > 3 && bestD <= 48) target = best;
+      }
+
+      if (target !== null && Math.abs(target - sy) > 4) {
+        springScrollTo(target);
+      } else {
+        gestureStartY = sy;
+      }
+    }, 150);
+  }
+
+  function trackProgressAt(el, sy) {
+    const top = el.offsetTop - sy;
+    const span = Math.max(1, el.offsetHeight - window.innerHeight);
+    return { top, p: clamp01(-top / span) };
+  }
+
+  function applyChoreographyAt(sy) {
+    const now = performance.now();
+    const vh = window.innerHeight;
+    const maxS = Math.max(1, document.documentElement.scrollHeight - vh);
+    topbar.classList.toggle("scrolled", sy > 18);
+    navFill.style.transform = `scaleX(${clamp01(sy / maxS).toFixed(4)})`;
+
+    const compact = isCompact();
+
+    if (!compact) {
+      const topCliff = trackCliff.offsetTop - sy;
+      const topDiff = trackDiff.offsetTop - sy;
+      const topInt = trackInternals.offsetTop - sy;
+      const topRuled = ruledOutEl ? (ruledOutEl.offsetTop - sy) : 99999;
+
+      // SCENE A: Hero Zoom-Through — coupled 1:1 to #cliff entering from below (ZERO black gap!)
+      const dive = smoothstep(vh, vh * 0.12, topCliff);
+      const heroScale = 1 + dive * 0.14;
+      const heroOp = 1 - smoothstep(0.10, 0.96, dive);
+      const heroBlur = dive * 4.5;
+      heroStage.style.transform = `scale(${heroScale.toFixed(4)}) translate3d(0, ${(-dive * 24).toFixed(1)}px, 0)`;
+      heroStage.style.opacity = heroOp.toFixed(3);
+      heroStage.style.filter = heroBlur > 0.1 ? `blur(${heroBlur.toFixed(2)}px)` : "";
+
+      // SCENE B: 516 Wall — enters immediately as Hero dives, NEVER exits until #gitdiff arrives!
+      const { p: pCliff } = trackProgressAt(trackCliff, sy);
+      const enterCliff = smoothstep(vh * 1.0, vh * 0.12, topCliff);
+      const exitCliff = smoothstep(vh * 0.95, vh * 0.10, topDiff);
+      const cScale = 0.93 + enterCliff * 0.07 - exitCliff * 0.06;
+      const cOp = enterCliff * (1 - exitCliff * 0.78);
+      cliffStage.style.transform = `scale(${cScale.toFixed(4)}) translate3d(0, ${((1 - enterCliff) * 20 - exitCliff * 16).toFixed(1)}px, 0)`;
+      cliffStage.style.opacity = cOp.toFixed(3);
+      harmonicReveal.setTarget(Math.max(enterCliff * 0.75, smoothstep(0.0, 0.35, pCliff)) * enterCliff);
+      glState.cliffW.setTarget(enterCliff * (1 - exitCliff));
+
+      if (pCliff < 0.35) {
+        cliffBeat.textContent = "Drag or flick across bars · switch datasets mid-motion";
+      } else if (pCliff < 0.75) {
+        cliffBeat.textContent = "Harmonic curve 518k − 2 matches encrypted ciphertext length (r = 0.99538)";
+      } else {
+        cliffBeat.textContent = "Scroll forward to inspect the live 1 MiB git diff capture inside signed app.asar";
+      }
+
+      // SCENE C: 1 MiB Diff — enters as 516 Wall yields, stays 100% solid until #internals arrives!
+      const { p: pDiff } = trackProgressAt(trackDiff, sy);
+      const enterDiff = smoothstep(vh * 1.0, vh * 0.12, topDiff);
+      const exitDiff = smoothstep(vh * 0.95, vh * 0.10, topInt);
+      const dScale = 0.93 + enterDiff * 0.07 - exitDiff * 0.06;
+      const dOp = enterDiff * (1 - exitDiff * 0.78);
+      diffStage.style.transform = `scale(${dScale.toFixed(4)}) translate3d(0, ${((1 - enterDiff) * 20).toFixed(1)}px, 0)`;
+      diffStage.style.opacity = dOp.toFixed(3);
+      glState.diffW.setTarget(enterDiff * (1 - exitDiff));
+
+      if (enterDiff > 0.65 && exitDiff < 0.5 && now > manualDiffLockUntil) {
+        const autoIdx = pDiff < 0.33 ? 0 : (pDiff < 0.67 ? 1 : 2);
+        selectStage(STAGE_ORDER[autoIdx]);
+      }
+
+      // SCENE D: Horizontal Kinetic Panorama — enters cleanly, stays 100% solid until #ruled-out arrives!
+      const { p: pInt } = trackProgressAt(trackInternals, sy);
+      const enterInt = smoothstep(vh * 1.0, vh * 0.12, topInt);
+      const exitInt = smoothstep(vh * 0.95, vh * 0.10, topRuled);
+      const iScale = 0.94 + enterInt * 0.06 - exitInt * 0.04;
+      const iOp = enterInt * (1 - exitInt * 0.72);
+      internalsStage.style.transform = `scale(${iScale.toFixed(4)})`;
+      internalsStage.style.opacity = iOp.toFixed(3);
+
+      const panoP = clamp01((pInt - 0.04) / 0.88);
+      const targetX = panoP * panoMaxShift;
+      glState.panoProg.setTarget(panoP);
+      glState.panoX.setTarget(targetX);
+
+      let bestSlide = 0, bestSD = Infinity;
+      for (let k = 0; k < panoSlides.length; k++) {
+        const sx = k >= panoSlides.length - 1 ? panoMaxShift : Math.min(panoMaxShift, panoSlides[k].offsetLeft);
+        const d = Math.abs(sx - targetX);
+        if (d < bestSD) { bestSD = d; bestSlide = k; }
+      }
+      activePanoSlide = bestSlide;
+      panoJumps.forEach((b, i) => b.setAttribute("aria-current", i === bestSlide ? "true" : "false"));
+    } else {
+      heroStage.style.transform = "";
+      heroStage.style.opacity = "1";
+      heroStage.style.filter = "";
+      cliffStage.style.transform = "";
+      cliffStage.style.opacity = "1";
+      diffStage.style.transform = "";
+      diffStage.style.opacity = "1";
+      internalsStage.style.transform = "";
+      internalsStage.style.opacity = "1";
+      harmonicReveal.setTarget(1);
+    }
+
+    const ids = ["top", "cliff", "gitdiff", "internals", "ruled-out", "reproduce", "contact"];
+    let activeId = "top";
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el && (el.offsetTop - sy) <= vh * 0.38) activeId = id;
+      if (el && el.classList.contains("reveal") && (el.offsetTop - sy) <= vh * 1.15) {
+        el.classList.add("in");
+      }
+    }
+    if (sy >= maxS - 24) activeId = "contact";
+    currentSceneName = activeId;
+    navLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === `#${activeId}`));
+    const dotTarget = activeId === "ruled-out" ? "#reproduce" : `#${activeId}`;
+    sceneDots.forEach(d => d.setAttribute("aria-current", d.dataset.jump === dotTarget ? "true" : "false"));
+  }
+
+  function onNativeScroll() {
+    const sy = window.scrollY || 0;
+    const now = performance.now();
+    const isEcho = snapActive || (now < ignoreScrollUntil && Math.abs(sy - lastProgrammaticY) <= 4);
+
+    const dtSec = Math.max(0.008, (now - prevScrollT) / 1000);
+    const deltaY = sy - prevScrollY;
+    const rawVel = deltaY / dtSec;
+
+    if (!isEcho && Math.abs(deltaY) > 0.5) {
+      if (!inScrollGesture) {
+        inScrollGesture = true;
+        gestureStartY = prevScrollY;
+      }
+      lastScrollDir = deltaY > 0 ? 1 : -1;
+    }
+
+    prevScrollY = sy;
+    prevScrollT = now;
+
+    glState.sVel.setTarget(Math.max(-3200, Math.min(3200, rawVel)));
+    clearTimeout(scrollDecayTimer);
+    scrollDecayTimer = setTimeout(() => { glState.sVel.setTarget(0); wake(); }, 55);
+
+    smoothScrollY.setTarget(sy);
+    if (isCompact()) {
+      smoothScrollY.x = sy;
+      applyChoreographyAt(sy);
+    }
+    if (!isEcho) {
+      scheduleMagnet();
+    }
+    wake();
+  }
+
+  // Support horizontal trackpad swipe over the Internals panorama seamlessly
+  panoViewport.addEventListener("wheel", (e) => {
+    if (isCompact()) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
+      e.preventDefault();
+      cancelSnap();
+      if (!inScrollGesture) {
+        inScrollGesture = true;
+        gestureStartY = window.scrollY || 0;
+      }
+      lastScrollDir = e.deltaX > 0 ? 1 : -1;
+      window.scrollBy(0, e.deltaX);
+    }
+  }, { passive: false });
+
+  // Unified smooth magnetic navigation for all internal anchors, dots, KPI links, and panorama jumps
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    a.addEventListener("click", (e) => {
+      const id = a.getAttribute("href").slice(1);
+      if (!id || !document.getElementById(id)) return;
+      e.preventDefault();
+      springScrollTo(getSceneAnchorY(id));
+    });
+  });
+
+  sceneDots.forEach(d => d.addEventListener("click", () => {
+    const id = (d.dataset.jump || "").replace("#", "");
+    if (id) springScrollTo(getSceneAnchorY(id));
+  }));
+
+  panoJumps.forEach(btn => btn.addEventListener("click", () => {
+    const idx = Number(btn.dataset.idx);
+    if (isCompact()) {
+      panoSlides[idx]?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+      return;
+    }
+    springScrollTo(getPanoSlideAnchorY(idx));
+  }));
+
+  // 0ms instant cancellation of any magnetic snap on real user input
+  window.addEventListener("wheel", (e) => {
+    cancelSnap();
+    if (!inScrollGesture && Math.abs(e.deltaY) > 0) {
+      inScrollGesture = true;
+      gestureStartY = window.scrollY || 0;
+      lastScrollDir = e.deltaY > 0 ? 1 : -1;
+    }
+  }, { passive: true });
+  window.addEventListener("touchstart", cancelSnap, { passive: true });
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Space", "Home", "End"].includes(e.code)) cancelSnap();
+  }, { passive: true });
+
+  /* =========================================================================
+     7. UNIFIED DISPLAY-SYNCED LOOP & POINTER PHYSICS
+     ========================================================================= */
+  function wake() {
+    if (glState.running || document.hidden) return;
+    glState.running = true;
+    glState.lastMs = 0;
+    glState.raf = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    const dt = glState.lastMs ? (now - glState.lastMs) / 1000 : 1 / 60;
+    glState.lastMs = now;
+
+    // Step interruptible magnetic anchor spring if active
+    let snapSettled = true;
+    if (snapActive) {
+      const ny = snapSpring.step(dt);
+      setNativeScrollProgrammatic(ny);
+      smoothScrollY.setTarget(ny);
+      if (snapSpring.settled() || Math.abs(ny - snapSpring.target) < 0.8) {
+        setNativeScrollProgrammatic(snapSpring.target);
+        smoothScrollY.setTarget(snapSpring.target);
+        snapActive = false;
+      } else {
+        snapSettled = false;
+      }
+    }
+
+    // Step butter-smooth visual scroll spring for 120 FPS sticky choreography
+    const sy = smoothScrollY.step(dt);
+    const scrollSettled = smoothScrollY.settled();
+    applyChoreographyAt(sy);
+
+    const glSettled = renderGL(dt);
+    const scopeSettled = renderScope(dt);
+    if (!glSettled || !scopeSettled || !scrollSettled || !snapSettled) {
+      glState.raf = requestAnimationFrame(frame);
+    } else {
+      glState.running = false;
+    }
+  }
+
+  window.addEventListener("pointermove", (e) => {
+    glState.lx.setTarget(e.clientX);
+    glState.ly.setTarget(e.clientY);
+    wake();
+  }, { passive: true });
+
+  window.addEventListener("pointerdown", (e) => {
+    pointerIsDown = true;
+    cancelSnap();
+    glState.lx.setTarget(e.clientX);
+    glState.ly.setTarget(e.clientY);
+    glState.lz.setTarget(205);
+    glState.lEnergy.setTarget(1.00);
+    wake();
+  }, { passive: true });
+
+  const releaseLight = () => {
+    pointerIsDown = false;
+    glState.lz.setTarget(260);
+    glState.lEnergy.setTarget(0.78);
+    wake();
+  };
+  window.addEventListener("pointerup", releaseLight, { passive: true });
+  window.addEventListener("pointercancel", releaseLight, { passive: true });
+
+  window.addEventListener("scroll", onNativeScroll, { passive: true });
+  window.addEventListener("resize", () => {
+    resizeGL();
+    scopeGeo = computeScopeGeometry();
+    laserX.x = barCenters[focusedIdx].cx;
+    laserX.target = barCenters[focusedIdx].cx;
+    measurePano();
+    const curDs = dsBtns.find(b => b.getAttribute("aria-selected") === "true") || dsBtns[0];
+    placeDsInd(curDs);
+    const curDiff = diffTabs.find(b => b.getAttribute("aria-selected") === "true") || diffTabs[0];
+    placeDiffRail(curDiff);
+    const curY = window.scrollY || 0;
+    smoothScrollY.x = curY;
+    smoothScrollY.target = curY;
+    applyChoreographyAt(curY);
+    wake();
+  }, { passive: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && glState.raf) {
+      cancelAnimationFrame(glState.raf);
+      glState.running = false;
+    } else if (!document.hidden) {
+      wake();
+    }
+  });
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); glState.ready = false; });
+  canvas.addEventListener("webglcontextrestored", () => { if (initGL()) wake(); });
+
+  // Reveal observer for final sections
+  const reveals = Array.from(document.querySelectorAll(".reveal"));
+  if (reducedMotion || !("IntersectionObserver" in window)) {
+    reveals.forEach(el => el.classList.add("in"));
+  } else {
+    const io = new IntersectionObserver((ents) => {
+      ents.forEach(ent => {
+        if (ent.isIntersecting) {
+          ent.target.classList.add("in");
+          io.unobserve(ent.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -40px 0px", threshold: 0.05 });
+    reveals.forEach(el => io.observe(el));
+  }
+
+  // Spring counter on Hero 9,021 KPI
+  const countEl = document.querySelector("[data-count]");
+  if (countEl && !reducedMotion) {
+    const target = Number(countEl.dataset.count);
+    const suffix = countEl.dataset.suffix || "";
+    const t0 = performance.now();
+    const dur = 820;
+    const tickCount = (now) => {
+      const t = clamp01((now - t0) / dur);
+      const eased = 1 - Math.pow(1 - t, 3);
+      countEl.textContent = `${Math.round(target * eased).toLocaleString("en-US")}${suffix}`;
+      if (t < 1) requestAnimationFrame(tickCount);
+    };
+    requestAnimationFrame(tickCount);
+  }
+
+  // Diagnostic API for deterministic verification
+  window.__CODEX_STAGE_DIAG__ = () => ({
+    ready: glState.ready,
+    frames: glState.frames,
+    glErrors: glState.glErrors,
+    light: [glState.lx.x, glState.ly.x, glState.lz.x],
+    vel: [glState.lx.v, glState.ly.v],
+    scene: currentSceneName,
+    activeDs,
+    focusedIdx,
+    activeStage,
+    panoX: glState.panoX.x,
+    panoMaxShift,
+    activePanoSlide,
+    heroTransform: heroStage.style.transform,
+    snapCount,
+    scrollY: Math.round(window.scrollY || 0),
+    fontFamily: getComputedStyle(document.body).fontFamily,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth
+  });
+
+  // Boot cleanly
+  renderNF("all");
+  selectStage("optout", true);
+  applyDataset("win");
+  measurePano();
+  requestAnimationFrame(() => {
+    placeDsInd(dsBtns[0]);
+    placeDiffRail(diffTabs[0]);
+  });
+  if (initGL()) {
+    applyChoreographyAt(window.scrollY || 0);
+    renderGL(1 / 60);
+    renderScope(1);
+  }
+})();
+</script>
+</body>
+</html>
