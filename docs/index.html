@@ -773,7 +773,7 @@
   }
 
   /* =========================================================================
-     FINAL BANDS: RULED OUT + VERIFY IN 5 SECONDS + EQUAL CO-AUTHORS
+     FINAL BANDS: RULED OUT + VERIFY IN SECONDS + EQUAL CO-AUTHORS
      ========================================================================= */
   .final-section {
     padding: 96px 0;
@@ -1041,7 +1041,7 @@
 
           <div class="hero-grid">
             <p class="hero-story">
-              In October 2026, Codex Desktop in <code>ultra</code> mode started burning quota faster while dropping reasoning and hiding summaries. Instead of speculating, we unpacked local <code>~/.codex/</code> logs, SQLite files, two official EU GDPR exports, and signed Windows and macOS client binaries alongside public Rust source. <strong>codex-local-audit</strong> is our zero-dependency MIT offline tool so anyone can verify their own machine in 5 seconds.
+              In October 2026, Codex Desktop in <code>ultra</code> mode started burning quota faster while dropping reasoning and hiding summaries. Instead of speculating, we unpacked local <code>~/.codex/</code> logs, SQLite files, two official EU GDPR exports, and signed Windows and macOS client binaries alongside public Rust source. <strong>codex-local-audit</strong> is our zero-dependency MIT offline tool so anyone can verify their own machine in seconds.
             </p>
 
             <div class="authors-block">
@@ -1077,14 +1077,14 @@
             </a>
             <a class="kpi-item" href="#gitdiff">
               <div class="kpi-val hot">1 MiB Diff</div>
-              <div class="kpi-sub">Raw unified git diff cap firing live with training opted out</div>
+              <div class="kpi-sub">Raw unified git diff cap; post-gate execution seen with training opted out</div>
             </a>
             <a class="kpi-item" href="#internals">
               <div class="kpi-val">98.6%</div>
               <div class="kpi-sub">Unzeroed SQLite freelist at 0 live rows, 0 secure_delete calls</div>
             </a>
             <a class="kpi-item" href="#internals">
-              <div class="kpi-val">0 of 1,500</div>
+              <div class="kpi-val">0 of 1,502</div>
               <div class="kpi-sub">Codex sessions exported across two official EU GDPR archives</div>
             </a>
           </div>
@@ -1161,7 +1161,7 @@
               </button>
               <button class="diff-tab" role="tab" aria-selected="false" data-stage="asar" type="button">
                 <span class="diff-tab-title">Signed Client Bundle</span>
-                <span class="diff-tab-sub"><code>td(e)</code> checks only <code>is_zdr === false</code>, never <code>analytics.enabled</code>.</span>
+                <span class="diff-tab-sub"><code>td(e)</code> checks <code>is_zdr === false</code> (plus Statsig gate <code>586515394</code>), never <code>analytics.enabled</code> or <code>training_allowed</code>.</span>
               </button>
               <button class="diff-tab" role="tab" aria-selected="false" data-stage="livelog" type="button">
                 <span class="diff-tab-title">Live Runtime Capture</span>
@@ -1217,7 +1217,7 @@
               <article class="pano-slide">
                 <div class="pano-stat">98.6%</div>
                 <h3 class="pano-title">Zero PRAGMA secure_delete &amp; Broken Deletion</h3>
-                <p class="pano-text">Zero calls to <code>PRAGMA secure_delete</code> across 10,502 files. <code>queue_1.sqlite</code> retains 98.6% unzeroed freelist at 0 live rows (59 carved prompts in WAL); <code>delete_thread</code> skips <code>thread_history_1.sqlite</code>; raw Opus audio sits unencrypted for 54 to 78 days.</p>
+                <p class="pano-text">Zero calls to <code>PRAGMA secure_delete</code> across 10,502 files. <code>queue_1.sqlite</code> retains 98.6% unzeroed freelist at 0 live rows (59 carved prompts in WAL); <code>delete_thread</code> skips <code>thread_history_1.sqlite</code>; voice-dictation recordings (raw Opus) sit unencrypted for 54 to 78 days.</p>
                 <div class="pano-meta">threads.rs:1257-1317 &middot; queue_1.sqlite &middot; logs_2.sqlite &middot; dictation-history</div>
               </article>
 
@@ -1229,9 +1229,9 @@
               </article>
 
               <article class="pano-slide">
-                <div class="pano-stat hot">0 of 1,500</div>
+                <div class="pano-stat hot">0 of 1,502</div>
                 <h3 class="pano-title">GDPR Exports: Hidden Profiles &amp; Missing Codex</h3>
-                <p class="pano-text">Two independent EU exports omitted all 1,500 Codex sessions while reporting <code>omissions: []</code>, kept uploaded files at <code>ttl: -1</code> (394 of 394 on Windows), and revealed 3 undisclosed high-confidence behavioral profiling dossiers per user.</p>
+                <p class="pano-text">Two independent EU exports omitted all 1,502 local Codex sessions (with <code>sites/export_manifest.json</code> reporting <code>omissions: []</code>), kept uploaded files at <code>ttl: -1</code> (394 of 394 on Windows), and revealed 3 undisclosed high-confidence behavioral profiling dossiers per user.</p>
                 <div class="pano-meta">user_settings.json &middot; library_files.json &middot; conversation_summaries.json</div>
               </article>
             </div>
@@ -1272,11 +1272,11 @@
   </section>
 
   <!-- =======================================================================
-       VERIFY IN 5 SECONDS
+       VERIFY IN SECONDS
        ======================================================================= -->
   <section id="reproduce" class="final-section reveal">
     <div class="wrap">
-      <h2>Verify Your Machine in 5 Seconds</h2>
+      <h2>Verify Your Machine in Seconds</h2>
       <p class="scene-sub">Zero-dependency Node.js and Python 3 scripts with identical JSON parity across all 11 audit sections.</p>
 
       <div class="cmd-strip">
@@ -1778,7 +1778,7 @@ uv run --with zstandard python audit_codex.py</pre>
       bars: [
         { lbl: "514", val: 0, hidden: true, note: "Not itemized in third-party Pro summary" },
         { lbl: "515", val: 70, note: "Pre-cliff baseline across 246,794 Pro calls" },
-        { lbl: "516", val: 9021, sub: "1 block", hot: true, note: "9,021 hits · 1,613 of 1,661 single-block · 75.7% zero-reasoning" },
+        { lbl: "516", val: 9021, sub: "1 block", hot: true, note: "9,021 hits · 1,613 of 1,661 single-block · Oct ultra: 75.7% 1st-step zero" },
         { lbl: "517", val: 0, note: "Exactly 0 calls out of 246,794 Pro calls" },
         { lbl: "518", val: 0, hidden: true, note: "Not itemized in third-party Pro summary" },
         { lbl: "1034", val: 1280, sub: "2 blocks", harmonic: true, note: "Independent reproduction of 518 × 2 − 2 harmonic" },
@@ -2136,7 +2136,7 @@ uv run --with zstandard python audit_codex.py</pre>
   <span class="t-str">"model_picker_persists_ultra_effort"</span>: <span class="t-kw">true</span>
 }
 
-<span class="t-cmt"># Meanwhile in export_manifest.json (0 of 215 Codex sessions):</span>
+<span class="t-cmt"># Meanwhile in sites/export_manifest.json (0 of 215 Windows Codex sessions):</span>
 {
   <span class="t-str">"omissions"</span>: [],
   <span class="t-str">"incomplete_corpora"</span>: []
