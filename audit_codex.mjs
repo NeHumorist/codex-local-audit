@@ -993,7 +993,12 @@ if (mdOut) {
     md.push(`- \`dictation-history/\`: \`${dh.unencrypted_audio_files}\` unencrypted audio files (\`${dh.total_audio_bytes} B\`), oldest: \`${dh.oldest_audio_date_utc}\``);
   }
   if (dt) {
-    md.push(`- Desktop traces: \`plaintext_auth_json_present=${dt.plaintext_auth_json_present}\`, \`config_analytics_opt_out=${dt.config_toml_analytics_opt_out}\`, \`user_assist_scraped_apps=${dt.user_assist_scraped_apps}\`, \`turn_diff_capture_warnings=${dt.live_turn_diff_analytics_capture_warnings}\`, \`external_agent_scans=${dt.live_external_agent_import_scans}\`, \`devicecheck_calls=${dt.live_devicecheck_attestation_calls}\``);
+    md.push(`- Desktop traces: \`plaintext_auth_json_present=${dt.plaintext_auth_json_present}\`, \`config_analytics_opt_out=${dt.config_toml_analytics_opt_out}\`, \`user_assist_scraped_apps=${dt.user_assist_scraped_apps}\`, \`desktop_log_files_scanned=${dt.desktop_log_files_scanned}\`, \`turn_diff_capture_warnings=${dt.live_turn_diff_analytics_capture_warnings}\`, \`external_agent_scans=${dt.live_external_agent_import_scans}\`, \`devicecheck_calls=${dt.live_devicecheck_attestation_calls}\``);
+    if (dt.desktop_log_files_scanned === 0) {
+      md.push("- No desktop logs were read. Turn diff warnings, external agent scans and device checks could not be measured.");
+    } else {
+      md.push("- Turn diff warnings count failure messages. They cannot show which changes reached the server or were deleted.");
+    }
   }
   if (binaryAudit && binaryAudit.binary_detected && !binaryAudit.error) {
     md.push(`- Installed \`codex\` binary: \`codex_accepted_line_fingerprints=${binaryAudit.has_codex_accepted_line_fingerprints}\`, \`disable_analytics=${binaryAudit.has_disable_analytics_flag}\`, \`pragma_secure_delete=${binaryAudit.has_pragma_secure_delete}\`, \`broken_sqlite_trigger_sql=${binaryAudit.has_broken_sqlite_trigger_sql}\``);

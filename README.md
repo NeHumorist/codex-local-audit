@@ -91,6 +91,18 @@ node audit_codex.mjs --markdown my_audit_summary.md
 node audit_codex.mjs --json my_evidence.json --include-ids
 ```
 
+### Reading desktop log counts
+
+Read `turn_diff_capture_warnings` alongside `desktop_log_files_scanned` in the Markdown report. The examples below use synthetic counts.
+
+| Desktop logs read | Turn diff warnings | Interpretation |
+| ---: | ---: | :--- |
+| 0 | 0 | No logs were read. There is no evidence either way. |
+| 24 | 0 | The files read contained no matching failure message. |
+| 24 | 2 | The failure message appeared twice in the files read. |
+
+The warning counter matches the text `Failed to complete turn diff analytics capture`. Files over 50 MiB and unreadable files are skipped. These counts cannot establish how many events the server received, retained or deleted.
+
 ---
 
 ## Cross-Platform Reference Findings (Windows 11 x64 & macOS arm64)
