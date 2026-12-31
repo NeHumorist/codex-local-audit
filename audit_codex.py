@@ -890,7 +890,11 @@ def main():
         if dh:
             md.append(f"- `dictation-history/`: `{dh['unencrypted_audio_files']}` unencrypted audio files (`{dh['total_audio_bytes']} B`), oldest: `{dh['oldest_audio_date_utc']}`")
         if dt:
-            md.append(f"- Desktop traces: `plaintext_auth_json_present={dt['plaintext_auth_json_present']}`, `config_analytics_opt_out={dt['config_toml_analytics_opt_out']}`, `user_assist_scraped_apps={dt['user_assist_scraped_apps']}`, `turn_diff_capture_warnings={dt['live_turn_diff_analytics_capture_warnings']}`, `external_agent_scans={dt['live_external_agent_import_scans']}`, `devicecheck_calls={dt['live_devicecheck_attestation_calls']}`")
+            md.append(f"- Desktop traces: `plaintext_auth_json_present={dt['plaintext_auth_json_present']}`, `config_analytics_opt_out={dt['config_toml_analytics_opt_out']}`, `user_assist_scraped_apps={dt['user_assist_scraped_apps']}`, `desktop_log_files_scanned={dt['desktop_log_files_scanned']}`, `turn_diff_capture_warnings={dt['live_turn_diff_analytics_capture_warnings']}`, `external_agent_scans={dt['live_external_agent_import_scans']}`, `devicecheck_calls={dt['live_devicecheck_attestation_calls']}`")
+            if dt['desktop_log_files_scanned'] == 0:
+                md.append("- No desktop logs were read. Turn diff warnings, external agent scans and device checks could not be measured.")
+            else:
+                md.append("- Turn diff warnings count failure messages. They cannot show which changes reached the server or were deleted.")
         if binary_audit and binary_audit.get("binary_detected") and "error" not in binary_audit:
             md.append(f"- Installed `codex` binary: `codex_accepted_line_fingerprints={binary_audit['has_codex_accepted_line_fingerprints']}`, `disable_analytics={binary_audit['has_disable_analytics_flag']}`, `pragma_secure_delete={binary_audit['has_pragma_secure_delete']}`, `broken_sqlite_trigger_sql={binary_audit['has_broken_sqlite_trigger_sql']}`")
             ac = binary_audit.get("app_asar_check")
